@@ -9,11 +9,14 @@
     <label for="ai-api-key">API Key <small>DEEPSEEK_API_KEY / OPENAI_API_KEY</small></label>
     <input id="ai-api-key" type="password" autocomplete="off" spellcheck="false" placeholder="输入你的 API Key" required maxlength="2048" />
     <label for="ai-model">模型名称 <small>OPENAI_MODEL</small></label>
-    <input id="ai-model" type="text" autocomplete="off" spellcheck="false" placeholder="例如 deepseek-v4-pro" required maxlength="200" />
+    <select id="ai-model" required>
+      <option value="MiniMax-M3.1-Flash">MiniMax-M3.1-Flash</option>
+    </select>
     <label for="ai-base-url">API Base URL <small>AI_BASE_URL</small></label>
-    <input id="ai-base-url" type="url" autocomplete="off" spellcheck="false" placeholder="https://api.deepseek.com" required maxlength="2048" aria-describedby="ai-base-url-help" />
-    <p id="ai-base-url-help" class="ai-settings-hint">支持 Chat Completions 兼容接口，例如 https://api.openai.com/v1。</p>
-    <p class="ai-settings-hint">配置仅保存在当前标签页会话中，刷新仍有效，关闭标签页后清除。你填写的密钥会随请求发往本站后端，再用于所填 AI 地址。服务器默认密钥不会显示在此处。</p>
+    <select id="ai-base-url" required>
+      <option value="https://api.minimax.cn/v1">https://api.minimax.cn/v1</option>
+    </select>
+    <p class="ai-settings-hint">配置仅保存在当前标签页会话中，刷新仍有效，关闭标签页后清除。你填写的密钥会随请求发往本站后端，再用于所选 AI 地址。服务器默认密钥不会显示在此处。</p>
     <p id="ai-settings-status" role="status" aria-live="polite"></p>
     <div class="ai-settings-footer"><button type="button" id="ai-settings-reset">恢复默认</button><button type="submit" class="ai-settings-save">保存配置</button></div>
   </form>
@@ -27,8 +30,8 @@
   const form = document.querySelector<HTMLFormElement>("#ai-settings-form")!;
   const toggle = document.querySelector<HTMLButtonElement>(".ai-settings-toggle")!;
   const apiKey = document.querySelector<HTMLInputElement>("#ai-api-key")!;
-  const model = document.querySelector<HTMLInputElement>("#ai-model")!;
-  const baseUrl = document.querySelector<HTMLInputElement>("#ai-base-url")!;
+  const model = document.querySelector<HTMLSelectElement>("#ai-model")!;
+  const baseUrl = document.querySelector<HTMLSelectElement>("#ai-base-url")!;
   const status = document.querySelector<HTMLElement>("#ai-settings-status")!;
   const mode = document.querySelector<HTMLElement>("#ai-settings-mode")!;
   const updateMode = (custom: boolean) => {
@@ -38,15 +41,29 @@
   const showError = (error: unknown) => {
     status.textContent = error instanceof Error ? error.message : "无法保存配置，请检查浏览器是否允许会话存储。";
   };
+  const selectSavedValue = (select: HTMLSelectElement, value: string) => {
+    if (value !== select.value) {
+      const option = new Option(value, value);
+      option.dataset.savedOption = "";
+      select.add(option);
+    }
+    select.value = value;
+  };
+  const resetForm = () => {
+    form.querySelectorAll("option[data-saved-option]").forEach((option) => option.remove());
+    form.reset();
+  };
   try { updateMode(Boolean(readAiSettings())); } catch { /* Opening the dialog offers recovery. */ }
   toggle.addEventListener("click", () => {
-    form.reset();
+    resetForm();
     status.textContent = "";
     try {
       const settings = readAiSettings();
-      apiKey.value = settings?.apiKey ?? "";
-      model.value = settings?.model ?? "";
-      baseUrl.value = settings?.baseUrl ?? "";
+      if (settings) {
+        apiKey.value = settings.apiKey;
+        selectSavedValue(model, settings.model);
+        selectSavedValue(baseUrl, settings.baseUrl);
+      }
       updateMode(Boolean(settings));
     } catch { status.textContent = "无法读取已保存配置，请重新填写或恢复默认。"; }
     dialog.showModal();
@@ -56,13 +73,13 @@
     const bounds = dialog.getBoundingClientRect();
     if (event.target === dialog && (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom)) dialog.close();
   });
-  dialog.addEventListener("close", () => { form.reset(); });
+  dialog.addEventListener("close", resetForm);
+  baseUrl.addEventListener("change", () => { apiKey.value = ""; });
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     try {
       const settings = validateAiSettings({ apiKey: apiKey.value, model: model.value, baseUrl: baseUrl.value });
       saveAiSettings(settings);
-      baseUrl.value = settings.baseUrl;
       updateMode(true);
       status.textContent = "已保存，下一次 AI 请求将使用此配置。";
     } catch (error) { showError(error); }
@@ -70,7 +87,7 @@
   document.querySelector("#ai-settings-reset")!.addEventListener("click", () => {
     try {
       saveAiSettings(null);
-      form.reset();
+      resetForm();
       updateMode(false);
       status.textContent = "已恢复服务器默认配置。";
     } catch (error) { showError(error); }
@@ -89,13 +106,13 @@
   .ai-settings-mode { display: inline-block; padding: 4px 10px; background: var(--surface-soft); border-radius: 4px; color: var(--text); font-size: 12px; }
   label { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 650; }
   small { display: block; color: var(--muted); font-size: 11px; font-weight: 400; overflow-wrap: anywhere; }
-  input { width: 100%; min-width: 0; padding: 10px 12px; margin-bottom: 18px; border: 1px solid var(--line); border-radius: 5px; color: var(--text); background: var(--bg); font-size: 16px; }
+  input, select { width: 100%; min-width: 0; padding: 10px 12px; margin-bottom: 18px; border: 1px solid var(--line); border-radius: 5px; color: var(--text); background: var(--bg); font-size: 16px; }
   .ai-settings-hint { font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }
   #ai-settings-status { color: var(--text); min-height: 24px; }
   .ai-settings-footer { display: flex; justify-content: space-between; gap: 12px; }
   button { cursor: pointer; color: var(--text); background: var(--surface); border: 1px solid var(--line); padding: 9px 14px; border-radius: 5px; }
   .ai-settings-close { border: 0; padding: 0; width: 32px; height: 32px; font-size: 26px; line-height: 1; }
   .ai-settings-save { color: var(--bg); background: var(--text); border-color: var(--text); }
-  button:focus-visible, input:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
   @media (max-width: 480px) { dialog { padding: 20px; } }
 </style>
