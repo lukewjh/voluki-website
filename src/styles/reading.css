@@ -27,10 +27,6 @@
 .reading-setup > summary { padding: 14px 20px; font-size: 1.025rem; }
 .reading-setup[open] > summary { border-bottom: 1px solid var(--line); }
 .reading-setup-body { display: grid; gap: 14px; padding: 18px 20px 20px; }
-.reading-sources a { text-decoration: underline; text-underline-offset: 3px; }
-.reading-sources { padding: 9px 12px; border: 1px solid var(--line); border-radius: 6px; font-size: 0.9rem; }
-.reading-sources ul { margin: 8px 0 1px; padding-left: 1.2rem; }
-.reading-sources p { color: var(--muted); }
 .reading-field { display: grid; gap: 5px; width: 100%; font-size: 0.9rem; font-weight: 650; }
 .reading-field small { color: var(--muted); font-size: 0.8rem; font-weight: 400; }
 .reading :is(input:not([type="radio"], [type="checkbox"]), select, textarea) {

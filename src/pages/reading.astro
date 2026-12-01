@@ -1,21 +1,17 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
 import { getBlog } from "../lib/blog";
-import type { BlogPost } from "../lib/blogMarkdown";
 import { isReadingArticle, readingSetupText } from "../lib/reading";
 import "../styles/reading.css";
 
 export const prerender = false;
 Astro.response.headers.set("Cache-Control", "no-store");
 const source = Astro.url.searchParams.get("article");
-let articles: BlogPost[] = [];
-let unavailable = false;
-try {
-  articles = (await getBlog(Astro)).posts.filter(({ data }) => isReadingArticle(data.tags));
-} catch {
-  unavailable = true;
-}
-const article = articles.find(({ slug }) => slug === source);
+const article = source
+  ? await getBlog(Astro)
+      .then(({ posts }) => posts.find(({ slug, data }) => slug === source && isReadingArticle(data.tags)))
+      .catch(() => undefined)
+  : undefined;
 ---
 
 <BaseLayout title="Reading" description="把英文文章变成可按原文证据复盘的 IELTS 阅读练习。">
@@ -27,13 +23,6 @@ const article = articles.find(({ slug }) => slug === source);
     <details class="reading-setup reading-panel" data-reading-setup data-reading-background open>
       <summary>练习配置</summary>
       <div class="reading-setup-body">
-        {!article && (
-          <details class="reading-sources" open>
-            <summary>精选英文文章</summary>
-            {articles.length ? <ul>{articles.map(({ slug, data }) => <li lang="en"><a href={`/blog/${encodeURIComponent(slug)}/`}>{data.title}</a><p>{data.description}</p></li>)}</ul>
-              : <p>{unavailable ? "文章暂时无法加载，你仍可粘贴正文。" : "目前还没有精选文章。"}</p>}
-          </details>
-        )}
         {source && !article && <p class="reading-message" role="status">未能载入这篇文章。你可以手动粘贴正文。</p>}
         <label class="reading-field">
           <span>文章标题 <small>选填</small></span>
