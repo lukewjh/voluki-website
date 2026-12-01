@@ -1,0 +1,114 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { getBlog } from "../lib/blog";
+import type { BlogPost } from "../lib/blogMarkdown";
+import { isReadingArticle, readingSetupText } from "../lib/reading";
+import "../styles/reading.css";
+
+export const prerender = false;
+Astro.response.headers.set("Cache-Control", "no-store");
+const source = Astro.url.searchParams.get("article");
+let articles: BlogPost[] = [];
+let unavailable = false;
+try {
+  articles = (await getBlog(Astro)).posts.filter(({ data }) => isReadingArticle(data.tags));
+} catch {
+  unavailable = true;
+}
+const article = articles.find(({ slug }) => slug === source);
+---
+
+<BaseLayout title="Reading" description="把英文文章变成可按原文证据复盘的 IELTS 阅读练习。">
+  <div class="reading" data-reading data-article={article?.slug}>
+    <header class="reading-intro" data-reading-background>
+      <h1>Reading</h1>
+    </header>
+
+    <details class="reading-setup reading-panel" data-reading-setup data-reading-background open>
+      <summary>练习配置</summary>
+      <div class="reading-setup-body">
+        {!article && (
+          <details class="reading-sources" open>
+            <summary>精选英文文章</summary>
+            {articles.length ? <ul>{articles.map(({ slug, data }) => <li lang="en"><a href={`/blog/${encodeURIComponent(slug)}/`}>{data.title}</a><p>{data.description}</p></li>)}</ul>
+              : <p>{unavailable ? "文章暂时无法加载，你仍可粘贴正文。" : "目前还没有精选文章。"}</p>}
+          </details>
+        )}
+        {source && !article && <p class="reading-message" role="status">未能载入这篇文章。你可以手动粘贴正文。</p>}
+        <label class="reading-field">
+          <span>文章标题 <small>选填</small></span>
+          <input name="reading-title" data-reading-title maxlength="300" />
+        </label>
+        <label class="reading-field">
+          <span>英文正文</span>
+          <textarea data-reading-text rows="8" lang="en" aria-describedby="reading-passage-rules" placeholder="粘贴英文正文，用空行分段。"></textarea>
+        </label>
+        {article && <template data-reading-article set:html={article.html}></template>}
+        <div class="reading-setup-row">
+          <p id="reading-passage-rules" class="reading-muted reading-passage-rules">
+            <span data-reading-counts></span>
+            <span>{readingSetupText}</span>
+          </p>
+          <button type="button" data-reading-selection disabled>仅使用选中的片段</button>
+        </div>
+        <div class="reading-selects">
+          <label class="reading-field"><span>题量</span><select data-reading-count><option value="8">8 题</option><option value="12" selected>12 题</option></select></label>
+          <label class="reading-field"><span>限时</span><select data-reading-minutes><option value="12">12 分钟</option><option value="18" selected>18 分钟</option><option value="0">不限时</option></select></label>
+        </div>
+        <fieldset class="reading-modes">
+          <legend>出题方式</legend>
+          <label><input type="radio" name="reading-mode" value="custom" checked={!article} /> 自定义生成</label>
+          <label><input type="radio" name="reading-mode" value="direct" checked={Boolean(article)} /> 直接生成</label>
+        </fieldset>
+        <p class="reading-muted" data-reading-mode-info></p>
+        <div class="reading-setup-row">
+          <button class="reading-primary" type="button" data-reading-generate>生成题型列表</button>
+          <p class="reading-muted">生成时会将上方正文及出题参数发送给当前配置的 AI 服务。</p>
+        </div>
+        <p class="reading-message" data-reading-error role="status" hidden></p>
+        <div class="reading-plan" data-reading-plan hidden></div>
+      </div>
+    </details>
+
+    <section class="reading-ready reading-panel" data-reading-ready data-reading-background aria-labelledby="reading-ready-title" hidden>
+      <div><h2 id="reading-ready-title">练习已就绪</h2><p class="reading-muted" data-reading-ready-info></p></div>
+      <button class="reading-primary" type="button" data-reading-start>开始练习</button>
+    </section>
+
+    <section class="reading-practice reading-panel" data-reading-practice aria-labelledby="reading-practice-title" hidden>
+      <header class="reading-practice-bar">
+        <div>
+          <h2 id="reading-practice-title" data-practice-title tabindex="-1">阅读练习</h2>
+          <p class="reading-muted" data-practice-summary hidden></p>
+        </div>
+        <div class="reading-practice-actions">
+          <time data-practice-timer></time>
+          <button type="button" data-practice-focus aria-pressed="false">专注模式</button>
+          <button class="reading-primary" type="button" data-practice-submit>交卷</button>
+        </div>
+      </header>
+      <p class="reading-message reading-practice-message" data-practice-storage role="status" hidden></p>
+      <div class="reading-workspace" data-practice-workspace>
+        <section class="reading-pane" id="reading-passage" aria-labelledby="reading-passage-title" data-practice-passage tabindex="0">
+          <header class="reading-pane-header"><h3 id="reading-passage-title">原文</h3><button type="button" data-practice-clear hidden>Clear highlights</button></header>
+          <div data-practice-paragraphs lang="en"></div>
+        </section>
+        <div class="reading-separator" data-practice-separator role="separator" aria-orientation="vertical" aria-label="调整原文栏宽度" aria-controls="reading-passage" aria-valuemin="32" aria-valuemax="68" aria-valuenow="50" tabindex="0"></div>
+        <section class="reading-pane" aria-labelledby="reading-questions-title" data-practice-questions tabindex="0">
+          <header class="reading-pane-header"><h3 id="reading-questions-title">题目</h3></header>
+          <div data-practice-groups lang="en"></div>
+        </section>
+      </div>
+      <footer class="reading-practice-footer">
+        <div class="reading-question-nav" role="group" aria-label="跳转题号" data-practice-navigation></div>
+        <button type="button" data-practice-next>下一道未答题</button>
+      </footer>
+      <div class="reading-selection-menu" data-practice-selection-menu hidden></div>
+    </section>
+  </div>
+</BaseLayout>
+
+<script>
+  import { setupReading } from "../lib/readingSetup";
+  setupReading();
+</script>

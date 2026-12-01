@@ -46,6 +46,21 @@ test("session settings are read anew for each request and can be reset", () => {
   assert.throws(() => client.aiRequestHeaders(), /无法读取 AI 配置/);
 });
 
+test("older sessions retain their regular AI settings when the Reading import key is retired", () => {
+  const key = "voluki.ai-settings.v1";
+  const store = new Map([[key, JSON.stringify({ settings, readingKey: "old-import-key" })]]);
+  globalThis.sessionStorage = { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, value), removeItem: (key) => store.delete(key) };
+  const expected = { ...settings, baseUrl: "https://api.openai.com/v1" };
+  const headers = client.aiRequestHeaders();
+  assert.deepEqual(JSON.parse(decodeURIComponent(headers["X-Voluki-AI-Settings"])), expected);
+  assert.equal(headers["X-Voluki-Reading-Key"], undefined);
+  assert.deepEqual(JSON.parse(store.get(key)), expected);
+
+  store.set(key, JSON.stringify({ settings: null, readingKey: "old-import-key" }));
+  assert.deepEqual(client.aiRequestHeaders(), { "Content-Type": "application/json" });
+  assert.equal(store.size, 0);
+});
+
 test("RIO pronunciation requires an official MiniMax endpoint on the current AI configuration", async () => {
   const { POST } = await load("src/pages/api/rio/pronounce.ts");
   const originalFetch = globalThis.fetch;

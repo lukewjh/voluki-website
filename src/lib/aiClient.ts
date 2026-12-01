@@ -4,7 +4,14 @@ const storageKey = "voluki.ai-settings.v1";
 
 export function readAiSettings(): AiSettings | null {
   const stored = sessionStorage.getItem(storageKey);
-  return stored ? validateAiSettings(JSON.parse(stored)) : null;
+  if (!stored) return null;
+  const parsed: unknown = JSON.parse(stored);
+  if (!parsed || typeof parsed !== "object") throw new Error("AI 配置格式无效。");
+  if (!("settings" in parsed)) return validateAiSettings(parsed);
+  const settings = parsed.settings == null ? null : validateAiSettings(parsed.settings);
+  // Keep the regular configuration from sessions saved while article import was available.
+  try { saveAiSettings(settings); } catch { /* The existing settings are still usable. */ }
+  return settings;
 }
 
 export function saveAiSettings(settings: AiSettings | null) {

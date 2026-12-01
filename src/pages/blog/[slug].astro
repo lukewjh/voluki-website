@@ -2,6 +2,7 @@
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import { getBlog } from "../../lib/blog";
 import { blogImageUrl, type BlogPost } from "../../lib/blogMarkdown";
+import { isReadingArticle } from "../../lib/reading";
 import "highlight.js/styles/github-dark.css";
 
 export const prerender = false;
@@ -45,6 +46,9 @@ try {
       </header>
       {post.data.image && <img class="article-cover" src={blogImageUrl(post.data.image)} alt={post.data.imageAlt ?? post.data.title} />}
       <div class="prose" set:html={post.html} />
+      {isReadingArticle(post.data.tags) && (
+        <p class="reading-article-action"><a class="button secondary" href={`/reading/?article=${encodeURIComponent(post.slug)}`}>IELTS 化出题 →</a></p>
+      )}
     </article>
   ) : (
     <section class="page-head">
@@ -54,3 +58,7 @@ try {
     </section>
   )}
 </BaseLayout>
+
+<style>
+  .reading-article-action { margin-top: 32px; }
+</style>

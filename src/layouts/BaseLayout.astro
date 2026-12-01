@@ -11,6 +11,7 @@ const { title = siteTitle, description = siteDescription } = Astro.props;
 const pageTitle = title === siteTitle ? siteTitle : `${title} - ${siteTitle}`;
 const isHomePage = Astro.url.pathname === "/";
 const isSpeakingPage = /^\/ielts-speaking(?:\/|$)/.test(Astro.url.pathname);
+const isReadingPage = /^\/reading(?:\/|$)/.test(Astro.url.pathname);
 ---
 
 <!doctype html>
@@ -31,6 +32,7 @@ const isSpeakingPage = /^\/ielts-speaking(?:\/|$)/.test(Astro.url.pathname);
           {!isHomePage && <a href="/newsradar/">NewsRadar</a>}
           {!isHomePage && <a href="/ielts-writing/">写作练习</a>}
           {!isHomePage && <a href="/ielts-speaking/" aria-current={isSpeakingPage ? "location" : undefined}>IELTS-Speaking</a>}
+          {!isHomePage && <a href="/reading/" aria-current={isReadingPage ? "location" : undefined}>Reading</a>}
           {!isHomePage && <a href="/rio/">RIO</a>}
           {!isHomePage && <a href="/blog">文章</a>}
           <a href="/about">关于</a>
