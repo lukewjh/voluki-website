@@ -9,6 +9,9 @@ async function load(entry) {
 }
 
 const { POST } = await load("src/pages/api/ielts/reading.ts");
+const { POST: reviewPost } = await load("src/pages/api/ielts/reading-review.ts");
+const { readAiReply } = await load("src/lib/aiChatStream.ts");
+const { readingReviewBlocks } = await load("src/lib/readingReviewFormat.ts");
 const { fitsReadingLimit, paragraphLabel, readingWordCount, scoreReadingItem, splitReadingText } = await load("src/lib/reading.ts");
 const { applyReadingFormat } = await load("src/lib/readingFormatting.ts");
 const { createReadingSession, readingResults, readingTiming, readReadingSession, saveReadingSession } = await load("src/lib/readingSession.ts");
@@ -34,6 +37,67 @@ const send = (mode, extra = {}, aiLocals = locals) => POST({ locals: aiLocals,
 });
 const modelResponse = (content, finishReason = "stop") => Response.json({ choices: [{ finish_reason: finishReason,
   message: { content: typeof content === "string" ? content : JSON.stringify(content) } }] });
+
+test("close reading sends only the context required for each task and streams the answer", async () => {
+  const previous = [{ role: "user", content: "这里讲的是谁？" }, { role: "assistant", content: "图书馆的工作人员。" }];
+  const cases = [
+    [{ action: "grammar", paragraph: paragraphs[0], question: "The library lends a carpet cleaner.", paragraphs }, /requested English sentence/],
+    [{ action: "extract", paragraph: paragraphs[0], history: previous }, /单词.*Chunk.*句型/],
+    [{ action: "understand", paragraphs, index: 1 }, /how its sentences or ideas connect/],
+    [{ action: "question", paragraph: paragraphs[0], question: "他们怎么安排？", history: previous }, /latest question directly/]
+  ];
+  const original = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (_url, options) => {
+    calls.push(JSON.parse(options.body));
+    assert.equal(options.headers.Authorization, "Bearer reading-test-secret");
+    return new Response('data: {"choices":[{"delta":{"content":"复盘"}}]}\n\ndata: [DONE]\n\n', { headers: { "Content-Type": "text/event-stream" } });
+  };
+  try {
+    for (const [input, instruction] of cases) {
+      const response = await reviewPost({ locals, request: new Request("https://voluki.test/api/ielts/reading-review", { method: "POST", body: JSON.stringify(input) }) });
+      assert.equal(response.status, 200);
+      const { messages, stream } = calls.at(-1);
+      assert.equal(stream, true);
+      assert.match(messages[0].content, instruction);
+      assert.deepEqual(JSON.parse(messages[1].content), input.action === "understand"
+        ? { selected: "B", passage: paragraphs.map((text, index) => ({ label: paragraphLabel(index + 1), text })) }
+        : { paragraph: paragraphs[0] });
+      assert.deepEqual(messages.slice(2, -1), input.action === "question" ? previous : []);
+      if (input.question) assert.equal(messages.at(-1).content, input.question);
+      let answer = "";
+      await readAiReply(response.body, (text) => { answer += text; });
+      assert.equal(answer, "复盘");
+    }
+    const invalid = await reviewPost({ locals, request: new Request("https://voluki.test/api/ielts/reading-review", {
+      method: "POST", body: JSON.stringify({ action: "understand", paragraphs, index: 50 })
+    }) });
+    assert.equal(invalid.status, 400);
+    assert.equal(calls.length, cases.length);
+  } finally { globalThis.fetch = original; }
+});
+
+test("the AI stream keeps split characters and surfaces an interrupted reply without discarding text", async () => {
+  const bytes = new TextEncoder().encode('data: {"choices":[{"delta":{"reasoning_content":"hidden","content":"句子"}}]}\r\n\r\ndata: {"choices":[{"finish_reason":"length"}]}\r\n\r\n');
+  const body = new ReadableStream({ start(controller) {
+    for (const byte of bytes) controller.enqueue(Uint8Array.of(byte));
+    controller.close();
+  } });
+  const chunks = [];
+  await assert.rejects(readAiReply(body, (text) => chunks.push(text)), /截断/);
+  assert.deepEqual(chunks, ["句子"]);
+});
+
+test("review presentation groups streamed headings, list items and ordinary text without a Markdown dependency", () => {
+  assert.deepEqual(readingReviewBlocks("### 单词\r\n- **analyse**：分析\r\n- **frequency**：频率\r\n\r\n### Chunk\r\n1. `bring back` 归还\r\n### 句型\r\n沿用 `主语 + 动词`。"), [
+    { kind: "heading", text: "单词" }, { kind: "list", ordered: false, items: ["**analyse**：分析", "**frequency**：频率"] },
+    { kind: "heading", text: "Chunk" }, { kind: "list", ordered: true, items: ["`bring back` 归还"] },
+    { kind: "heading", text: "句型" }, { kind: "paragraph", text: "沿用 `主语 + 动词`。" }
+  ]);
+  assert.deepEqual(readingReviewBlocks("**句子主干：**\n**主语：The study；谓语：analysed。 **\n---\n###"), [
+    { kind: "heading", text: "句子主干" }, { kind: "paragraph", text: "**主语：The study；谓语：analysed。 **" }
+  ]);
+});
 
 test("mock AI validates plan, an independent group retry and a complete paper", async () => {
   const plan = [{ type: "facts", count: 4 }, { type: "sentence", count: 4 }];

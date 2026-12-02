@@ -75,7 +75,10 @@ const article = source
 
     <section class="reading-practice reading-panel" data-reading-practice aria-label="阅读练习" tabindex="-1" hidden>
       <header class="reading-practice-bar">
-        <p class="reading-muted" data-practice-summary hidden></p>
+        <div class="reading-practice-results" data-practice-results hidden>
+          <p class="reading-muted" data-practice-summary></p>
+          <button type="button" data-close-reading-open aria-haspopup="dialog" aria-controls="reading-close-reading" aria-expanded="false">精读复盘</button>
+        </div>
         <div class="reading-practice-actions">
           <time data-practice-timer></time>
           <button type="button" data-practice-focus aria-pressed="false">专注模式</button>
@@ -105,6 +108,34 @@ const article = source
         <button type="button" data-practice-next>下一道未答题</button>
       </footer>
       <div class="reading-selection-menu" data-practice-selection-menu hidden></div>
+      <dialog class="reading-close-reading reading-panel" id="reading-close-reading" data-close-reading-window aria-labelledby="reading-close-reading-title">
+        <header class="reading-close-reading-bar" data-close-reading-drag>
+          <h3 id="reading-close-reading-title">精读复盘</h3>
+          <button type="button" data-close-reading-close>关闭</button>
+        </header>
+        <div class="reading-close-reading-tabs" role="tablist" aria-label="复盘段落" data-close-reading-tabs></div>
+        <div class="reading-close-reading-body" id="reading-close-reading-section" role="tabpanel" tabindex="0" data-close-reading-section>
+          <blockquote class="reading-close-reading-passage">
+            <h4 data-close-reading-label></h4>
+            <p lang="en" data-close-reading-passage></p>
+          </blockquote>
+          <div class="reading-close-reading-messages" data-close-reading-messages></div>
+          <p class="reading-muted" data-close-reading-empty>这段还没有对话。</p>
+        </div>
+        <form class="reading-close-reading-compose" data-close-reading-compose>
+          <div class="reading-close-reading-tools" role="group" aria-label="复盘操作">
+            <button type="button" data-close-reading-grammar aria-pressed="false">语法解析</button>
+            <button type="button" data-close-reading-extract>提取</button>
+            <button type="button" data-close-reading-understand>段落理解</button>
+          </div>
+          <label class="reading-field">
+            <span data-close-reading-input-label>自由提问</span>
+            <textarea rows="2" maxlength="2000" data-close-reading-draft placeholder="输入关于本段的问题"></textarea>
+          </label>
+          <button class="reading-primary reading-close-reading-send" type="submit" data-close-reading-send disabled>发送</button>
+          <p class="reading-muted reading-close-reading-status" data-close-reading-status role="status"></p>
+        </form>
+      </dialog>
     </section>
   </div>
 </BaseLayout>

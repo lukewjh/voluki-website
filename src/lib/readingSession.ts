@@ -1,5 +1,6 @@
 import { hasReadingAnswer, scoreReadingItem, type ReadingAnswer, type ReadingGroup, type ReadingMinutes } from "./reading";
 import type { ReadingAnnotation } from "./readingAnnotations";
+import type { ReadingReviewState } from "./readingReview";
 
 export type ReadingSession = {
   id: string;
@@ -16,6 +17,7 @@ export type ReadingSession = {
   width: number;
   focused: boolean;
   annotations: ReadingAnnotation[];
+  closeReading?: ReadingReviewState;
 };
 
 export function createReadingSession(id: string, title: string, paragraphs: string[], groups: ReadingGroup[], minutes: ReadingMinutes, now: number, subtitle = ""): ReadingSession {

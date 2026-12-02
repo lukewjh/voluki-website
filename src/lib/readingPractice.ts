@@ -4,6 +4,7 @@ import {
 } from "./reading";
 import { setupReadingAnnotations } from "./readingAnnotations";
 import { displayReadingAnswers, readingButton, readingElement, readingInstruction } from "./readingDom";
+import { setupCloseReading } from "./readingCloseReading";
 import { createReadingSession, readingResults, readingTiming, readReadingSession, saveReadingSession, sessionQuestions, type ReadingSession } from "./readingSession";
 
 function formatTime(seconds: number) {
@@ -12,6 +13,7 @@ function formatTime(seconds: number) {
 
 export function setupReadingPractice(root: HTMLElement) {
   const practice = root.querySelector<HTMLElement>("[data-reading-practice]")!;
+  const results = practice.querySelector<HTMLElement>("[data-practice-results]")!;
   const summary = practice.querySelector<HTMLElement>("[data-practice-summary]")!;
   const timer = practice.querySelector<HTMLTimeElement>("[data-practice-timer]")!;
   const focus = practice.querySelector<HTMLButtonElement>("[data-practice-focus]")!;
@@ -44,6 +46,8 @@ export function setupReadingPractice(root: HTMLElement) {
     try { saveReadingSession(sessionStorage, storageKey, session); }
     catch { storageUnavailable(); }
   }
+
+  const closeReading = setupCloseReading(practice, persist);
 
   const annotation = setupReadingAnnotations(workspace, practice.querySelector<HTMLElement>("[data-practice-selection-menu]")!,
     () => session?.annotations ?? [], (nextAnnotations) => {
@@ -309,7 +313,8 @@ export function setupReadingPractice(root: HTMLElement) {
     practice.hidden = false;
     submit.hidden = locked;
     next.hidden = locked;
-    summary.hidden = !locked;
+    results.hidden = !locked;
+    closeReading.setSession(session);
     if (locked) {
       const { total, correct } = readingResults(session);
       const elapsed = readingTiming(session, Date.now()).elapsed;
@@ -384,7 +389,11 @@ export function setupReadingPractice(root: HTMLElement) {
     if (target) selectQuestion(target.number, true);
   });
   document.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape") return;
+    if (event.key !== "Escape" || event.defaultPrevented || event.target instanceof Element && event.target.closest("dialog:modal")) return;
+    if (closeReading.dismiss()) {
+      event.preventDefault();
+      return;
+    }
     const menu = practice.querySelector<HTMLElement>("[data-practice-selection-menu]");
     if (menu && !menu.hidden) annotation.dismiss();
     else if (session?.focused) toggleFocus();
