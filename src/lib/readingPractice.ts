@@ -12,12 +12,14 @@ function formatTime(seconds: number) {
 
 export function setupReadingPractice(root: HTMLElement) {
   const practice = root.querySelector<HTMLElement>("[data-reading-practice]")!;
-  const title = practice.querySelector<HTMLElement>("[data-practice-title]")!;
   const summary = practice.querySelector<HTMLElement>("[data-practice-summary]")!;
   const timer = practice.querySelector<HTMLTimeElement>("[data-practice-timer]")!;
   const focus = practice.querySelector<HTMLButtonElement>("[data-practice-focus]")!;
   const submit = practice.querySelector<HTMLButtonElement>("[data-practice-submit]")!;
   const workspace = practice.querySelector<HTMLElement>("[data-practice-workspace]")!;
+  const passageHeading = practice.querySelector<HTMLElement>("[data-practice-passage-heading]")!;
+  const passageTitle = practice.querySelector<HTMLElement>("[data-practice-passage-title]")!;
+  const passageSubtitle = practice.querySelector<HTMLElement>("[data-practice-passage-subtitle]")!;
   const passage = practice.querySelector<HTMLElement>("[data-practice-paragraphs]")!;
   const groups = practice.querySelector<HTMLElement>("[data-practice-groups]")!;
   const navigation = practice.querySelector<HTMLElement>("[data-practice-navigation]")!;
@@ -299,7 +301,11 @@ export function setupReadingPractice(root: HTMLElement) {
     if (!session) return;
     const locked = session.submittedAt !== null;
     annotation.reset();
-    title.textContent = session.title || "阅读练习";
+    passageTitle.textContent = session.title;
+    passageTitle.hidden = !session.title;
+    passageSubtitle.textContent = session.subtitle ?? "";
+    passageSubtitle.hidden = !session.subtitle;
+    passageHeading.hidden = passageTitle.hidden && passageSubtitle.hidden;
     practice.hidden = false;
     submit.hidden = locked;
     next.hidden = locked;
@@ -332,7 +338,7 @@ export function setupReadingPractice(root: HTMLElement) {
     persist();
     render();
     updateTimer();
-    title.focus({ preventScroll: true });
+    practice.focus({ preventScroll: true });
   }
 
   function updateTimer() {
@@ -409,14 +415,14 @@ export function setupReadingPractice(root: HTMLElement) {
 
   return {
     hasSession: () => Boolean(session),
-    start(titleText: string, paragraphs: string[], paper: ReadingGroup[], minutes: ReadingMinutes) {
+    start(title: string, subtitle: string, paragraphs: string[], paper: ReadingGroup[], minutes: ReadingMinutes) {
       if (session?.submittedAt === null && !window.confirm("当前练习尚未交卷。要开始新练习吗？")) return false;
-      session = createReadingSession(crypto.randomUUID(), titleText, paragraphs, paper, minutes, Date.now());
+      session = createReadingSession(crypto.randomUUID(), title, paragraphs, paper, minutes, Date.now(), subtitle);
       persist();
       render();
       startClock();
       practice.scrollIntoView({ block: "start" });
-      title.focus({ preventScroll: true });
+      practice.focus({ preventScroll: true });
       return true;
     }
   };

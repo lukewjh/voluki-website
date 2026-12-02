@@ -4,6 +4,7 @@ import type { ReadingAnnotation } from "./readingAnnotations";
 export type ReadingSession = {
   id: string;
   title: string;
+  subtitle?: string;
   paragraphs: string[];
   groups: ReadingGroup[];
   minutes: ReadingMinutes;
@@ -17,8 +18,8 @@ export type ReadingSession = {
   annotations: ReadingAnnotation[];
 };
 
-export function createReadingSession(id: string, title: string, paragraphs: string[], groups: ReadingGroup[], minutes: ReadingMinutes, now: number): ReadingSession {
-  return { id, title, paragraphs, groups, minutes, startedAt: now, submittedAt: null, answers: {}, flagged: [], current: 1, width: 50, focused: false, annotations: [] };
+export function createReadingSession(id: string, title: string, paragraphs: string[], groups: ReadingGroup[], minutes: ReadingMinutes, now: number, subtitle = ""): ReadingSession {
+  return { id, title, ...(subtitle && { subtitle }), paragraphs, groups, minutes, startedAt: now, submittedAt: null, answers: {}, flagged: [], current: 1, width: 50, focused: false, annotations: [] };
 }
 
 export function readReadingSession(storage: Pick<Storage, "getItem">, key: string): ReadingSession | undefined {

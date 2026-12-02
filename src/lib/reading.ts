@@ -11,7 +11,7 @@ export const readingTypes = {
 } as const;
 
 export type ReadingType = keyof typeof readingTypes;
-export type ReadingCount = 8 | 12;
+export type ReadingCount = 8 | 10 | 12;
 export type ReadingMinutes = 0 | 12 | 18;
 export type ReadingPlanGroup = { type: ReadingType; count: number };
 export type ReadingEvidence = { paragraph: number; quote: string };

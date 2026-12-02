@@ -9,7 +9,8 @@ async function load(entry) {
 }
 
 const { POST } = await load("src/pages/api/ielts/reading.ts");
-const { fitsReadingLimit, paragraphLabel, scoreReadingItem, splitReadingText } = await load("src/lib/reading.ts");
+const { fitsReadingLimit, paragraphLabel, readingWordCount, scoreReadingItem, splitReadingText } = await load("src/lib/reading.ts");
+const { applyReadingFormat } = await load("src/lib/readingFormatting.ts");
 const { createReadingSession, readingResults, readingTiming, readReadingSession, saveReadingSession } = await load("src/lib/readingSession.ts");
 const paragraphs = [
   "The library lends a carpet cleaner. Each member may borrow a tool for two days. The workshop opens at 10 a.m. The collection started with three sewing machines.",
@@ -28,7 +29,7 @@ const sentence = [
   ["A written [[blank]] helps staff find missing parts.", "checklist", 2], ["Some items may be returned to another [[blank]].", "branch", 2]
 ].map(([prompt, answer, paragraph]) => ({ prompt, answers: [answer], explanation: "此处填写原文给出的名词。", evidence: [cite(paragraph, paragraphs[paragraph - 1])] }));
 const locals = { runtime: { env: { DEEPSEEK_API_KEY: "reading-test-secret", OPENAI_MODEL: "test-model", AI_BASE_URL: "https://api.deepseek.com" } } };
-const send = (mode, extra = {}) => POST({ locals,
+const send = (mode, extra = {}, aiLocals = locals) => POST({ locals: aiLocals,
   request: new Request("https://voluki.test/api/ielts/reading", { method: "POST", body: JSON.stringify({ mode, count: 8, paragraphs, ...extra }) })
 });
 const modelResponse = (content, finishReason = "stop") => Response.json({ choices: [{ finish_reason: finishReason,
@@ -70,6 +71,33 @@ test("mock AI validates plan, an independent group retry and a complete paper", 
   } finally { globalThis.fetch = original; }
 });
 
+test("the 10-question option supports planning, group generation and a complete paper", async () => {
+  const shortItems = [
+    { ...sentence[0], prompt: "What cleaning equipment can members borrow?" },
+    { ...sentence[1], prompt: "What did the collection start with?" }
+  ];
+  const shortGroup = { items: shortItems, wordLimit: 2, allowNumber: false };
+  const paper = { groups: [{ type: "facts", items: facts },
+    { type: "sentence", items: sentence, wordLimit: 2, allowNumber: false }, { type: "short", ...shortGroup }] };
+  const plan = { groups: paper.groups.map(({ type, items }) => ({ type, count: items.length })) };
+  const replies = [plan, shortGroup, paper, { groups: paper.groups.slice(0, 2) }];
+  const original = globalThis.fetch;
+  globalThis.fetch = async (_url, options) => {
+    const reply = replies.shift();
+    if (reply === plan) assert.match(JSON.parse(options.body).messages[0].content, /2–3 groups totaling exactly 10 questions/);
+    return modelResponse(reply);
+  };
+  try {
+    assert.deepEqual(await (await send("plan", { count: 10 })).json(), plan);
+    const group = await send("group", { count: 10, group: plan.groups[2] });
+    assert.deepEqual((await group.json()).group.items, shortItems);
+    assert.deepEqual(await (await send("direct", { count: 10 })).json(), paper);
+    const wrongTotal = await send("direct", { count: 10 });
+    assert.equal(wrongTotal.status, 502);
+    assert.match((await wrongTotal.json()).error, /合计须为 10 题/);
+  } finally { globalThis.fetch = original; }
+});
+
 test("matching derives letters from unique quotes and validates remaining question types", async () => {
   const item = (prompt, answers, options) => ({ prompt, answers, options, explanation: "原文支持这个答案。",
     evidence: [cite(1, "The library lends a carpet cleaner.")] });
@@ -104,13 +132,63 @@ test("matching derives letters from unique quotes and validates remaining questi
   } finally { globalThis.fetch = original; }
 });
 
+test("question generation retries a truncated MiniMax response and keeps the full 12-question plan", async () => {
+  const miniMaxLocals = { runtime: { env: {
+    DEEPSEEK_API_KEY: "minimax-test-secret", OPENAI_MODEL: "MiniMax-M3.1-Flash", AI_BASE_URL: "https://api.minimax.cn/v1"
+  } } };
+  const choiceItems = [
+    ["What did the collection start with?", ["Sewing machines", "Electric drills", "Hand saws", "Toolboxes"], 1, "The collection started with three sewing machines."],
+    ["What does the checklist help staff find?", ["Missing parts", "Loan fees", "Returned books", "Member addresses"], 2, "A written checklist helps show whether any parts are missing."],
+    ["What makes a branch convenient for borrowers who work late?", ["A nearby bus stop", "A larger stockroom", "An online guide", "A repair shop"], 3, "Borrowers who work late prefer a branch near the bus stop"],
+    ["What time periods did researchers suggest comparing?", ["Weekends and weekdays", "Morning and evening", "Summer and winter", "Before and after holidays"], 4, "comparing weekends with weekdays"]
+  ].map(([prompt, options, paragraph, quote]) => ({ prompt, options, answers: ["A"], explanation: "原文直接给出了答案。", evidence: [cite(paragraph, quote)] }));
+  const paper = { groups: [
+    { type: "facts", items: facts },
+    { type: "sentence", items: sentence, wordLimit: 2, allowNumber: false },
+    { type: "choice", items: choiceItems }
+  ] };
+  const plan = { groups: paper.groups.map(({ type, items }) => ({ type, count: items.length })) };
+  const original = globalThis.fetch;
+  try {
+    for (const [mode, extra, output, tokenBudgets, effort] of [
+      ["plan", {}, plan, [2048, 4096], "low"],
+      ["group", { group: plan.groups[0] }, { items: facts }, [6400, 12288], "medium"],
+      ["direct", {}, paper, [12288, 16384], "medium"]
+    ]) {
+      const calls = [];
+      globalThis.fetch = async (url, options) => {
+        assert.equal(url, "https://api.minimax.cn/v1/chat/completions");
+        const payload = JSON.parse(options.body);
+        calls.push(payload);
+        return calls.length === 1 ? modelResponse("", "length") : modelResponse(output);
+      };
+      const response = await send(mode, { count: 12, ...extra }, miniMaxLocals);
+      const result = await response.json();
+      assert.equal(response.status, 200, `${mode}: ${result.error}`);
+      assert.deepEqual(calls.map(({ max_tokens }) => max_tokens), tokenBudgets);
+      assert.ok(calls.every(({ reasoning_effort }) => reasoning_effort === effort));
+      assert.deepEqual(calls[0].messages, calls[1].messages);
+      if (mode === "group") assert.equal(result.group.items.length, 4);
+      if (mode === "plan") assert.deepEqual(result, plan);
+      if (mode === "direct") assert.equal(result.groups.reduce((total, { items }) => total + items.length, 0), 12);
+    }
+  } finally { globalThis.fetch = original; }
+});
+
 test("malformed output, response truncation and bad evidence get retryable messages without leaking the key", async () => {
   const original = globalThis.fetch;
   try {
     globalThis.fetch = async () => modelResponse({ groups: [{ type: "facts", count: 4 }, { type: "facts", count: 4 }] });
     assert.match((await (await send("plan")).json()).error, /不同的题型/);
-    globalThis.fetch = async () => modelResponse("{", "length");
-    assert.match((await (await send("direct")).json()).error, /截断/);
+    let calls = 0;
+    globalThis.fetch = async () => {
+      calls++;
+      return modelResponse("{", "length");
+    };
+    const truncated = await send("direct");
+    assert.equal(truncated.status, 502);
+    assert.match((await truncated.json()).error, /自动重试后仍被截断.*分组出题/);
+    assert.equal(calls, 2);
     globalThis.fetch = async () => new Response("reading-test-secret", { status: 401 });
     const rejected = await send("direct");
     assert.equal(rejected.status, 502);
@@ -141,11 +219,131 @@ test("the Reading API accepts 2000 words and rejects 2001 before calling AI", as
   } finally { globalThis.fetch = original; }
 });
 
+test("AI formatting sends numbered chunks to the configured provider and changes only line breaks", async () => {
+  const source = "  The café\r\n  opens at nine.  It still lends tools.\r\n\r\nA member said, “It's useful!” The next trial runs in May.\t";
+  const custom = { apiKey: "format-test-secret", model: "MiniMax-M3.1-Flash", baseUrl: "https://api.minimax.cn/v1" };
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, `${custom.baseUrl}/chat/completions`);
+    assert.equal(options.headers.Authorization, `Bearer ${custom.apiKey}`);
+    const payload = JSON.parse(options.body);
+    assert.equal(payload.model, custom.model);
+    assert.equal(payload.reasoning_effort, "low");
+    assert.equal(payload.max_tokens, 4096);
+    const { chunks } = JSON.parse(payload.messages[1].content);
+    assert.deepEqual(chunks, [
+      { id: 1, text: "The café", originalBreak: "line" },
+      { id: 2, text: "opens at nine." },
+      { id: 3, text: "It still lends tools.", originalBreak: "paragraph" },
+      { id: 4, text: "A member said, “It's useful!”" },
+      { id: 5, text: "The next trial runs in May." }
+    ]);
+    return modelResponse({ breakAfter: [3], text: "Replacement text must be ignored." });
+  };
+  try {
+    const response = await POST({ locals, request: new Request("https://voluki.test/api/ielts/reading", {
+      method: "POST", headers: { "x-voluki-ai-settings": encodeURIComponent(JSON.stringify(custom)) },
+      body: JSON.stringify({ mode: "format", text: source })
+    }) });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.deepEqual(result, { breakAfter: [3] });
+    assert.equal(applyReadingFormat(source, result), "  The café opens at nine.  It still lends tools.\n\nA member said, “It's useful!” The next trial runs in May.\t");
+    assert.equal(applyReadingFormat("He left. She stayed.", { breakAfter: [1] }), "He left.\n\nShe stayed.");
+  } finally { globalThis.fetch = original; }
+});
+
+test("AI formatting can repair excess paragraphs but rejects invalid or excessive split positions", async () => {
+  const source = Array(45).fill("A pasted line").join("\n\n");
+  const original = globalThis.fetch;
+  try {
+    for (const breakAfter of [[0], [45], [1, 1], [3, 2], [1.5], ["2"], Array.from({ length: 40 }, (_, i) => i + 1)]) {
+      globalThis.fetch = async () => modelResponse({ breakAfter });
+      assert.equal((await send("format", { text: source })).status, 502);
+      assert.throws(() => applyReadingFormat(source, { breakAfter }), /分段位置无效/);
+    }
+    globalThis.fetch = async () => modelResponse({ breakAfter: [15, 30] });
+    const response = await send("format", { text: source });
+    assert.equal(response.status, 200);
+    assert.equal(splitReadingText(applyReadingFormat(source, await response.json())).length, 3);
+    assert.equal((await send("format", { text: "  " })).status, 400);
+    assert.equal((await send("format", { text: "x".repeat(40001) })).status, 400);
+  } finally { globalThis.fetch = original; }
+});
+
+test("IELTS formatting coalesces sentence-by-sentence web fragments without changing words", async () => {
+  const source = Array.from({ length: 32 }, (_, i) =>
+    `At site ${i + 1}, the library records each loan and asks borrowers to explain which tools they used for repairs.`).join("\n");
+  const original = globalThis.fetch;
+  globalThis.fetch = async (_url, options) => {
+    const { messages } = JSON.parse(options.body);
+    assert.match(messages[0].content, /IELTS Academic Reading/);
+    assert.match(messages[0].content, /one distinct main idea/);
+    const { chunks } = JSON.parse(messages[1].content);
+    return modelResponse({ breakAfter: chunks.slice(0, -1).map(({ id }) => id) });
+  };
+  try {
+    const response = await send("format", { text: source });
+    assert.equal(response.status, 200);
+    const formatted = applyReadingFormat(source, await response.json());
+    const sections = splitReadingText(formatted);
+    assert.ok(sections.length > 1 && sections.length <= Math.ceil(readingWordCount(source) / 80));
+    assert.ok(sections.every((section, index) => readingWordCount(section) >= (index === 0 || index === sections.length - 1 ? 35 : 50)));
+    assert.equal(formatted.replace(/\s+/g, " "), source.replace(/\s+/g, " "));
+  } finally { globalThis.fetch = original; }
+});
+
+test("IELTS formatting retains substantive sections and joins a proposed break inside a wrapped sentence", async () => {
+  const opening = `${paragraphs[0]} Those original loans established a service that soon reached several neighbouring districts.`;
+  const body = `${paragraphs[1]} ${paragraphs[2].replace("bus stop so that", "bus stop\nso that")}`;
+  const conclusion = paragraphs[3];
+  const source = [opening, body, conclusion].join("\n\n");
+  const original = globalThis.fetch;
+  globalThis.fetch = async (_url, options) => {
+    const { messages } = JSON.parse(options.body);
+    const { chunks } = JSON.parse(messages[1].content);
+    return modelResponse({ breakAfter: chunks.filter(({ originalBreak }) => originalBreak).map(({ id }) => id) });
+  };
+  try {
+    const response = await send("format", { text: source });
+    assert.equal(response.status, 200);
+    assert.equal(applyReadingFormat(source, await response.json()), [opening, body.replace("\n", " "), conclusion].join("\n\n"));
+  } finally { globalThis.fetch = original; }
+});
+
+test("AI formatting retries a truncated answer once with a larger budget", async () => {
+  const source = "The library lends tools. Volunteers organize events.";
+  const original = globalThis.fetch;
+  const budgets = [];
+  try {
+    globalThis.fetch = async (_url, options) => {
+      budgets.push(JSON.parse(options.body).max_tokens);
+      return budgets.length === 1 ? modelResponse("", "length") : modelResponse({ breakAfter: [1] });
+    };
+    const recovered = await send("format", { text: source });
+    assert.equal(recovered.status, 200);
+    assert.deepEqual(await recovered.json(), { breakAfter: [1] });
+    assert.deepEqual(budgets, [4096, 8192]);
+
+    budgets.length = 0;
+    globalThis.fetch = async (_url, options) => {
+      budgets.push(JSON.parse(options.body).max_tokens);
+      return modelResponse('{"breakAfter":[1', "length");
+    };
+    const truncated = await send("format", { text: source });
+    assert.equal(truncated.status, 502);
+    assert.deepEqual(budgets, [4096, 8192]);
+    const result = await truncated.json();
+    assert.match(result.error, /自动重试后仍被截断/);
+    assert.equal(result.breakAfter, undefined);
+  } finally { globalThis.fetch = original; }
+});
+
 test("session restores answers, annotations, timer and pane settings while scoring precisely", () => {
   const alternate = { ...sentence[0], answers: ["carpet cleaner"] };
   const paper = [{ type: "sentence", items: [alternate], wordLimit: 2, allowNumber: false },
     { type: "multiple", items: [{ ...facts[0], answers: ["A", "C"] }] }];
-  const session = createReadingSession("reading-round", "Reading", paragraphs, paper, 12, 1000);
+  const session = createReadingSession("reading-round", "Reading", paragraphs, paper, 12, 1000, "A closer look at libraries of things");
   Object.assign(session, { answers: { 1: " CARPET   CLEANER ", 2: ["C", "A"] }, flagged: [2], width: 62, focused: true,
     annotations: [{ id: "note", type: "note", ranges: [{ block: "paragraph-1", start: 0, end: 3 }], note: "The article’s opening." }] });
   const saved = new Map();
@@ -153,6 +351,10 @@ test("session restores answers, annotations, timer and pane settings while scori
   saveReadingSession(storage, "active", session);
   const restored = readReadingSession(storage, "active");
   assert.deepEqual(restored, session);
+  const { subtitle, ...legacySession } = session;
+  assert.equal(subtitle, "A closer look at libraries of things");
+  saveReadingSession(storage, "legacy", legacySession);
+  assert.deepEqual(readReadingSession(storage, "legacy"), legacySession);
   assert.deepEqual(readingResults(restored), { total: 2, unanswered: 0, correct: 2 });
   assert.equal(readingTiming(restored, 61_000).remaining, 660);
   assert.equal(readingTiming(restored, 721_000).expired, true);

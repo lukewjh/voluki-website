@@ -29,9 +29,18 @@ const article = source
           <input name="reading-title" data-reading-title maxlength="300" />
         </label>
         <label class="reading-field">
-          <span>英文正文</span>
-          <textarea data-reading-text rows="8" lang="en" aria-describedby="reading-passage-rules" placeholder="粘贴英文正文，用空行分段。"></textarea>
+          <span>文章副标题 <small>选填</small></span>
+          <input name="reading-subtitle" data-reading-subtitle maxlength="300" />
         </label>
+        <div class="reading-field">
+          <div class="reading-passage-actions">
+            <label for="reading-text">英文正文</label>
+            <button type="button" data-reading-format aria-controls="reading-text" disabled>AI 分段</button>
+            <button type="button" data-reading-format-undo aria-controls="reading-text" hidden>撤销</button>
+            <p class="reading-muted" data-reading-format-status role="status"></p>
+          </div>
+          <textarea id="reading-text" data-reading-text rows="8" lang="en" aria-describedby="reading-passage-rules" placeholder="粘贴英文正文，用空行分段。"></textarea>
+        </div>
         {article && <template data-reading-article set:html={article.html}></template>}
         <div class="reading-setup-row">
           <p id="reading-passage-rules" class="reading-muted reading-passage-rules">
@@ -40,19 +49,19 @@ const article = source
           </p>
           <button type="button" data-reading-selection disabled>仅使用选中的片段</button>
         </div>
-        <div class="reading-selects">
-          <label class="reading-field"><span>题量</span><select data-reading-count><option value="8">8 题</option><option value="12" selected>12 题</option></select></label>
-          <label class="reading-field"><span>限时</span><select data-reading-minutes><option value="12">12 分钟</option><option value="18" selected>18 分钟</option><option value="0">不限时</option></select></label>
-        </div>
-        <fieldset class="reading-modes">
-          <legend>出题方式</legend>
-          <label><input type="radio" name="reading-mode" value="custom" checked={!article} /> 自定义生成</label>
-          <label><input type="radio" name="reading-mode" value="direct" checked={Boolean(article)} /> 直接生成</label>
-        </fieldset>
-        <p class="reading-muted" data-reading-mode-info></p>
-        <div class="reading-setup-row">
-          <button class="reading-primary" type="button" data-reading-generate>生成题型列表</button>
-          <p class="reading-muted">生成时会将上方正文及出题参数发送给当前配置的 AI 服务。</p>
+        <div class="reading-generation-controls">
+          <button class="reading-settings-toggle" type="button" data-reading-settings-toggle aria-expanded="false" aria-controls="reading-generation-settings">
+            <span data-reading-settings-summary>12 题 · 不限时 · {article ? "直接出题" : "分组出题"}</span>
+            <span class="reading-muted reading-settings-label">设置 <span class="reading-settings-chevron" aria-hidden="true">▾</span></span>
+          </button>
+          <div class="reading-generation-fields" id="reading-generation-settings" data-reading-settings-fields hidden>
+            <label class="reading-field"><span>题量</span><select data-reading-count><option value="8">8 题</option><option value="10">10 题</option><option value="12" selected>12 题</option></select></label>
+            <label class="reading-field"><span>限时</span><select data-reading-minutes><option value="0" selected>不限时</option><option value="12">12 分钟</option><option value="18">18 分钟</option></select></label>
+            <label class="reading-field"><span>出题方式</span><select data-reading-mode aria-describedby="reading-mode-info"><option value="direct" selected={Boolean(article)}>直接出题</option><option value="custom" selected={!article}>分组出题</option></select></label>
+            <p class="reading-muted" id="reading-mode-info" data-reading-mode-info></p>
+          </div>
+          <button class="reading-primary reading-generate-button" type="button" data-reading-generate aria-describedby="reading-ai-notice" disabled>{article ? "生成练习" : "规划题型"}</button>
+          <p class="reading-muted reading-generation-notice" id="reading-ai-notice">正文和出题设置会发送给当前配置的 AI 服务。</p>
         </div>
         <p class="reading-message" data-reading-error role="status" hidden></p>
         <div class="reading-plan" data-reading-plan hidden></div>
@@ -64,12 +73,9 @@ const article = source
       <button class="reading-primary" type="button" data-reading-start>开始练习</button>
     </section>
 
-    <section class="reading-practice reading-panel" data-reading-practice aria-labelledby="reading-practice-title" hidden>
+    <section class="reading-practice reading-panel" data-reading-practice aria-label="阅读练习" tabindex="-1" hidden>
       <header class="reading-practice-bar">
-        <div>
-          <h2 id="reading-practice-title" data-practice-title tabindex="-1">阅读练习</h2>
-          <p class="reading-muted" data-practice-summary hidden></p>
-        </div>
+        <p class="reading-muted" data-practice-summary hidden></p>
         <div class="reading-practice-actions">
           <time data-practice-timer></time>
           <button type="button" data-practice-focus aria-pressed="false">专注模式</button>
@@ -78,8 +84,14 @@ const article = source
       </header>
       <p class="reading-message reading-practice-message" data-practice-storage role="status" hidden></p>
       <div class="reading-workspace" data-practice-workspace>
-        <section class="reading-pane" id="reading-passage" aria-labelledby="reading-passage-title" data-practice-passage tabindex="0">
-          <header class="reading-pane-header"><h3 id="reading-passage-title">原文</h3><button type="button" data-practice-clear hidden>Clear highlights</button></header>
+        <section class="reading-pane" id="reading-passage" aria-label="原文" data-practice-passage tabindex="0">
+          <header class="reading-passage-header">
+            <div class="reading-passage-heading" data-practice-passage-heading lang="en" hidden>
+              <h3 data-practice-passage-title hidden></h3>
+              <p class="reading-muted" data-practice-passage-subtitle hidden></p>
+            </div>
+            <button type="button" data-practice-clear hidden>Clear highlights</button>
+          </header>
           <div data-practice-paragraphs lang="en"></div>
         </section>
         <div class="reading-separator" data-practice-separator role="separator" aria-orientation="vertical" aria-label="调整原文栏宽度" aria-controls="reading-passage" aria-valuemin="32" aria-valuemax="68" aria-valuenow="50" tabindex="0"></div>
