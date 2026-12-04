@@ -33,7 +33,7 @@ export type ReadingGroup = {
 export type ReadingAnswer = string | string[];
 
 export const readingTag = "reading";
-export const readingLimits = { minWords: 150, maxWords: 2000, maxParagraphs: 40, maxTextLength: 40000 } as const;
+export const readingLimits = { minWords: 150, maxWords: 5000, maxParagraphs: 80, maxTextLength: 80000 } as const;
 const readingWordRange = `${readingLimits.minWords}–${readingLimits.maxWords}`;
 export const readingSetupText = `文章须有 ${readingWordRange} 个英文词，最多 ${readingLimits.maxParagraphs} 段。`;
 export const blankMarker = "[[blank]]";

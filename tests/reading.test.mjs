@@ -13,6 +13,7 @@ const { POST: reviewPost } = await load("src/pages/api/ielts/reading-review.ts")
 const { readAiReply } = await load("src/lib/aiChatStream.ts");
 const { readingReviewBlocks } = await load("src/lib/readingReviewFormat.ts");
 const { fitsReadingLimit, paragraphLabel, readingWordCount, scoreReadingItem, splitReadingText } = await load("src/lib/reading.ts");
+const { displayReadingAnswers, displayReadingOptions } = await load("src/lib/readingDom.ts");
 const { applyReadingFormat } = await load("src/lib/readingFormatting.ts");
 const { createReadingSession, readingResults, readingTiming, readReadingSession, saveReadingSession } = await load("src/lib/readingSession.ts");
 const paragraphs = [
@@ -196,6 +197,51 @@ test("matching derives letters from unique quotes and validates remaining questi
   } finally { globalThis.fetch = original; }
 });
 
+test("matching headings shuffles all choices once and keeps the answers correct after restoring a session", async (t) => {
+  const headings = ["Items and opening hours", "Checks and return places", "Training new participants", "The cost of replacement parts"];
+  const items = [
+    { paragraph: 1, answers: ["i"], explanation: "对应标题 i。", evidence: [cite(1, paragraphs[0])] },
+    { paragraph: 2, answers: ["ii"], explanation: "The paragraph supports option II.", evidence: [cite(2, paragraphs[1])] }
+  ];
+  const randomValues = [0.99, 0, 0];
+  const replies = [
+    { headings, items },
+    { groups: [{ type: "headings", headings, items }, { type: "facts", items: facts }, { type: "sentence", items: sentence.slice(0, 2), wordLimit: 2, allowNumber: false }] }
+  ];
+  t.mock.method(Math, "random", () => randomValues.shift() ?? 0.99);
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    assert.match(JSON.parse(options.body).messages[0].content, /refer to headings by their wording only/);
+    return modelResponse(replies.shift());
+  });
+
+  const groupResponse = await send("group", { group: { type: "headings", count: 2 } });
+  assert.equal(groupResponse.status, 200);
+  const { group } = await groupResponse.json();
+  assert.deepEqual(displayReadingOptions(group, group.items[0]), [
+    `i. ${headings[1]}`, `ii. ${headings[2]}`, `iii. ${headings[0]}`, `iv. ${headings[3]}`
+  ]);
+  assert.deepEqual(group.items.map(({ prompt }) => prompt), ["Paragraph A", "Paragraph B"]);
+  assert.deepEqual(group.items.map(({ evidence }) => evidence), items.map(({ evidence }) => evidence));
+  assert.deepEqual(group.items.map((item) => displayReadingAnswers(group, item, item.answers)), [`iii. ${headings[0]}`, `i. ${headings[1]}`]);
+  assert.deepEqual(group.items.map(({ explanation }) => explanation), [`对应标题 “${headings[0]}”。`, `The paragraph supports option “${headings[1]}”.`]);
+
+  const session = createReadingSession("matching-headings", "Reading", paragraphs, [group], 0, 1000);
+  session.answers = { 1: "iii", 2: "i" };
+  const saved = new Map();
+  const storage = { getItem: (key) => saved.get(key), setItem: (key, value) => saved.set(key, value) };
+  saveReadingSession(storage, "active", session);
+  const restored = readReadingSession(storage, "active");
+  assert.deepEqual(restored.groups, [group]);
+  assert.equal(readingResults(restored).correct, 2);
+
+  const directResponse = await send("direct");
+  assert.equal(directResponse.status, 200);
+  const { groups: [directGroup] } = await directResponse.json();
+  assert.deepEqual(directGroup.items.map(({ answers }) => answers), [["iv"], ["ii"]]);
+  assert.equal(directGroup.headings[3], headings[0]);
+  assert.equal(directGroup.headings[1], headings[1]);
+});
+
 test("question generation retries a truncated MiniMax response and keeps the full 12-question plan", async () => {
   const miniMaxLocals = { runtime: { env: {
     DEEPSEEK_API_KEY: "minimax-test-secret", OPENAI_MODEL: "MiniMax-M3.1-Flash", AI_BASE_URL: "https://api.minimax.cn/v1"
@@ -265,21 +311,51 @@ test("malformed output, response truncation and bad evidence get retryable messa
   } finally { globalThis.fetch = original; }
 });
 
-test("the Reading API accepts 2000 words and rejects 2001 before calling AI", async () => {
-  const fullPassage = [Array(2000).fill("documentation").join(" ")];
-  const tooLong = [fullPassage[0] + " documentation"];
+test("Reading generates questions and reviews evidence from a 5000-word, 80-paragraph passage", async () => {
+  const quote = "The programme publishes its findings every spring.";
+  const filler = "documentation ".repeat(62).trim();
+  const fullPassage = [...paragraphs, ...Array(75).fill(filler), quote];
+  const missingWords = 5000 - readingWordCount(fullPassage.join("\n\n"));
+  fullPassage[79] += " documentation".repeat(missingWords);
+
+  const factItems = [...facts.slice(0, 3), { ...facts[3], prompt: "Findings are released in spring.", evidence: [cite(80, quote)] }];
+  const plan = { groups: [{ type: "facts", count: 4 }, { type: "sentence", count: 4 }] };
+  const factGroup = { type: "facts", items: factItems };
+  const paper = { groups: [factGroup, { type: "sentence", items: sentence, wordLimit: 2, allowNumber: false }] };
+  const replies = [plan, factGroup, paper];
   const original = globalThis.fetch;
   let calls = 0;
-  globalThis.fetch = async () => {
+  globalThis.fetch = async (_url, options) => {
     calls++;
-    return modelResponse({ groups: [{ type: "facts", count: 4 }, { type: "sentence", count: 4 }] });
+    const { messages, stream } = JSON.parse(options.body);
+    const context = JSON.parse(messages[1].content);
+    if (stream) {
+      assert.equal(context.selected, "CB");
+      assert.deepEqual(context.passage.map(({ text }) => text), fullPassage);
+      return new Response("data: [DONE]\n\n", { headers: { "Content-Type": "text/event-stream" } });
+    }
+    assert.deepEqual(context.paragraphs.map(({ text }) => text), fullPassage);
+    assert.equal(context.paragraphs.at(-1).paragraph, 80);
+    return modelResponse(replies.shift());
   };
   try {
-    assert.equal((await send("plan", { paragraphs: fullPassage })).status, 200);
-    const rejected = await send("plan", { paragraphs: tooLong });
+    assert.deepEqual(await (await send("plan", { paragraphs: fullPassage })).json(), plan);
+    assert.deepEqual(await (await send("group", { paragraphs: fullPassage, group: plan.groups[0] })).json(), { group: factGroup });
+    assert.deepEqual(await (await send("direct", { paragraphs: fullPassage })).json(), paper);
+    const review = await reviewPost({ locals, request: new Request("https://voluki.test/api/ielts/reading-review", {
+      method: "POST", body: JSON.stringify({ action: "understand", paragraphs: fullPassage, index: 79 })
+    }) });
+    assert.equal(review.status, 200);
+    await review.text();
+
+    const tooManyWords = [fullPassage[0] + " documentation", ...fullPassage.slice(1)];
+    const rejected = await send("plan", { paragraphs: tooManyWords });
     assert.equal(rejected.status, 400);
-    assert.match((await rejected.json()).error, /150–2000/);
-    assert.equal(calls, 1);
+    assert.match((await rejected.json()).error, /150–5000/);
+    const [firstWord, ...remainingWords] = fullPassage[0].split(" ");
+    const tooManyParagraphs = [firstWord, remainingWords.join(" "), ...fullPassage.slice(1)];
+    assert.equal((await send("plan", { paragraphs: tooManyParagraphs })).status, 400);
+    assert.equal(calls, 4);
   } finally { globalThis.fetch = original; }
 });
 
@@ -318,20 +394,21 @@ test("AI formatting sends numbered chunks to the configured provider and changes
 });
 
 test("AI formatting can repair excess paragraphs but rejects invalid or excessive split positions", async () => {
-  const source = Array(45).fill("A pasted line").join("\n\n");
+  const source = Array(85).fill("A pasted line").join("\n\n");
   const original = globalThis.fetch;
   try {
-    for (const breakAfter of [[0], [45], [1, 1], [3, 2], [1.5], ["2"], Array.from({ length: 40 }, (_, i) => i + 1)]) {
+    for (const breakAfter of [[0], [85], [1, 1], [3, 2], [1.5], ["2"], Array.from({ length: 80 }, (_, i) => i + 1)]) {
       globalThis.fetch = async () => modelResponse({ breakAfter });
       assert.equal((await send("format", { text: source })).status, 502);
       assert.throws(() => applyReadingFormat(source, { breakAfter }), /分段位置无效/);
     }
-    globalThis.fetch = async () => modelResponse({ breakAfter: [15, 30] });
+    globalThis.fetch = async () => modelResponse({ breakAfter: [27, 56] });
     const response = await send("format", { text: source });
     assert.equal(response.status, 200);
     assert.equal(splitReadingText(applyReadingFormat(source, await response.json())).length, 3);
     assert.equal((await send("format", { text: "  " })).status, 400);
-    assert.equal((await send("format", { text: "x".repeat(40001) })).status, 400);
+    assert.equal((await send("format", { text: "x".repeat(80000) })).status, 200);
+    assert.equal((await send("format", { text: "x".repeat(80001) })).status, 400);
   } finally { globalThis.fetch = original; }
 });
 

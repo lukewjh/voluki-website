@@ -128,6 +128,29 @@ function validateItem(value: unknown, group: ReadingGroup, paragraphs: string[],
     ...(raw.options && { options: raw.options }), ...(type === "headings" && { paragraph: raw.paragraph }) };
 }
 
+function shuffleHeadingOptions(headings: string[], items: ReadingItem[]) {
+  const options = headings.map((text, index) => ({ text, label: headingLabel(index) }));
+  for (let index = options.length - 1; index > 0; index--) {
+    const target = Math.floor(Math.random() * (index + 1));
+    [options[index], options[target]] = [options[target], options[index]];
+  }
+  // Keep the correct options from lining up with every question number.
+  if (items.every((item, index) => item.answers[0] === options[index].label)) {
+    const target = 1 + Math.floor(Math.random() * (options.length - 1));
+    [options[0], options[target]] = [options[target], options[0]];
+  }
+
+  for (const item of items) {
+    item.answers = [headingLabel(options.findIndex(({ label }) => label === item.answers[0]))];
+    item.explanation = item.explanation.replace(/((?:标题|选项)\s*|\b(?:heading|option)\s+)([ivx]+)(?![\p{L}\p{N}]|\.[a-z])/giu,
+      (reference, prefix, label) => {
+        const heading = options.find((option) => option.label === label.toLowerCase());
+        return heading ? `${prefix}“${heading.text}”` : reference;
+      });
+  }
+  return options.map(({ text }) => text);
+}
+
 function validateGroup(value: unknown, spec: ReadingPlanGroup, paragraphs: string[], usedPrompts: Set<string>): ReadingGroup {
   const parsed = rawGroup.safeParse(value);
   requireRule(parsed.success, `「${readingTypes[spec.type].label}」题组数据格式有误。`);
@@ -151,6 +174,7 @@ function validateGroup(value: unknown, spec: ReadingPlanGroup, paragraphs: strin
       throw new Error(`「${readingTypes[spec.type].label}」第 ${index + 1} 题：${(error as Error).message}`);
     }
   });
+  if (group.headings) group.headings = shuffleHeadingOptions(group.headings, group.items);
   return group;
 }
 
@@ -177,7 +201,7 @@ const rules: Record<ReadingType, string> = {
   facts: 'Each item has one answer: "True", "False" or "Not Given". False means the passage contradicts the statement.',
   views: 'Only when the writer expresses a clear position. Each item has one answer: "Yes", "No" or "Not Given". No means the writer contradicts the statement.',
   information: 'Supply items as {"prompt":"...","matchQuote":"...","explanation":"..."}. Copy a quote that appears in exactly one paragraph and establishes the answer. Omit answers and evidence; the app derives them from matchQuote.',
-  headings: 'Add group-level "headings" with bare English strings in display order, including at least one distractor. Supply item "paragraph" (1-based) rather than prompt, "answers" with one lowercase Roman numeral matching the heading index (i, ii, iii, iv, etc.), and evidence from the target paragraph. Use each paragraph and correct heading once.',
+  headings: 'Add group-level "headings" with bare English strings, including at least one distractor. Supply item "paragraph" (1-based) rather than prompt, "answers" with one lowercase Roman numeral matching the heading index (i, ii, iii, iv, etc.), and evidence from the target paragraph. Use each paragraph and correct heading once. In the explanation, refer to headings by their wording only. The app will shuffle and renumber them.',
   sentence: 'Use exactly one [[blank]] per prompt. Set group-level integer "wordLimit" (1–4) and boolean "allowNumber". Answers are exact short spans copied from the evidence.',
   summary: 'Write one coherent summary across the items in order, with exactly one [[blank]] in each item prompt. Set group-level integer "wordLimit" (1–4) and boolean "allowNumber". Answers are exact short spans copied from the evidence.',
   short: 'Use an English question without a blank. Set group-level integer "wordLimit" (1–4) and boolean "allowNumber". Answers are exact short spans copied from the evidence.'
