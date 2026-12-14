@@ -106,11 +106,11 @@ export function initRioDictation(
       void speech.prepare().catch(() => {});
       try {
         current.controller ??= new AbortController();
-        const example = await (current.prepared ?? loadChunkExample(current.material, current.controller.signal));
+        const sentence = await (current.prepared ?? loadChunkExample(current.material, current.controller.signal));
         if (!isCurrent()) return;
-        rememberChunk(current.material, example.card);
-        current.answer = example.text;
-        current.translation = example.card.translation;
+        rememberChunk(current.material, sentence);
+        current.answer = sentence.example;
+        current.translation = sentence.translation;
         hint.disabled = false;
         submit.disabled = !input.value.trim();
         const upcoming = run && run.entries[run.index + 1]?.material;

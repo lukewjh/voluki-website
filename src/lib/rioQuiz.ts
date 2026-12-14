@@ -1,5 +1,5 @@
 import { aiRequestHeaders } from "./aiClient";
-import { readChunkCard, type ChunkCard } from "./rioChunk";
+import { readChunkCard, readChunkSentence, type ChunkSentence } from "./rioChunk";
 import type { RioMaterial } from "./rioMaterials";
 import { readPatternCard } from "./rioPattern";
 import { QuizRequestError } from "./rioPrefetch";
@@ -11,7 +11,8 @@ export function quizKey(material: RioMaterial, style?: VocabularyStyle) {
   return JSON.stringify([material.type, material.id, material.text, material.type === "vocabulary" ? style : null]);
 }
 
-async function requestQuiz(material: RioMaterial, batchIndex: number, signal: AbortSignal, vocabularyStyle?: VocabularyStyle) {
+async function requestQuiz(material: RioMaterial, batchIndex: number, signal: AbortSignal,
+  options: { vocabularyStyle?: VocabularyStyle; chunkMode?: "dictation" } = {}) {
   let headers;
   try {
     headers = aiRequestHeaders();
@@ -22,7 +23,7 @@ async function requestQuiz(material: RioMaterial, batchIndex: number, signal: Ab
     method: "POST",
     headers: { ...headers, Accept: "application/json" },
     signal,
-    body: JSON.stringify({ material, batchIndex, vocabularyStyle })
+    body: JSON.stringify({ material, batchIndex, ...options })
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -58,7 +59,7 @@ export async function loadQuiz(material: RioMaterial, style: VocabularyStyle, si
     case "chunk":
       return { kind: "chunk", card: await loadChunk(material, signal) } as const;
     case "vocabulary": {
-      const data = await requestQuiz(material, 0, signal, style);
+      const data = await requestQuiz(material, 0, signal, { vocabularyStyle: style });
       const round = readVocabularyRound(data, vocabularyExampleCounts[style]);
       if (!round) throw new Error("这组例句的格式不完整，请重新生成。");
       return { kind: "vocabulary", round } as const;
@@ -70,18 +71,15 @@ export async function loadQuiz(material: RioMaterial, style: VocabularyStyle, si
 
 // Keep previously studied examples for dictation and wrong-answer review.
 // Unseen, speculative results stay in the single prefetch slot.
-const studiedChunks = new Map<string, ChunkCard>();
+const studiedChunks = new Map<string, ChunkSentence>();
 
-export function rememberChunk(material: RioMaterial, card: ChunkCard) {
-  studiedChunks.set(material.text, card);
+export function rememberChunk(material: RioMaterial, sentence: ChunkSentence) {
+  studiedChunks.set(material.text, sentence);
 }
 
 export async function loadChunkExample(material: RioMaterial, signal: AbortSignal) {
-  const card = studiedChunks.get(material.text) ?? await loadChunk(material, signal);
-  const text = card.example.replace(/\*\*([^*]+)\*\*/g, "$1").replace(/\s+/g, " ").trim();
-  if (!text || text.length > 500) {
-    if (studiedChunks.get(material.text) === card) studiedChunks.delete(material.text);
-    throw new Error("口语例句为空或过长。");
-  }
-  return { text, card };
+  const sentence = studiedChunks.get(material.text) ??
+    readChunkSentence(await requestQuiz(material, 0, signal, { chunkMode: "dictation" }));
+  if (!sentence) throw new Error("口语例句或翻译不完整。");
+  return { example: sentence.example.replaceAll("**", "").trim(), translation: sentence.translation };
 }

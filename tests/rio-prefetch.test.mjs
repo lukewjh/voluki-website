@@ -7,21 +7,64 @@ const bundle = await build({
   stdin: { contents: `
     export * from "./src/lib/rioPrefetch";
     export * from "./src/lib/rioQuiz";
+    export { readChunkCard } from "./src/lib/rioChunk";
     export { POST } from "./src/pages/api/rio/generate-quiz";
   `, resolveDir: process.cwd() },
   bundle: true, write: false, platform: "node", format: "esm", define: { "import.meta.env": "{}" }
 });
-const { createRioPrefetch, loadQuiz, quizKey, loadChunkExample, rememberChunk, POST } =
+const { createRioPrefetch, loadQuiz, quizKey, loadChunkExample, rememberChunk, readChunkCard, POST } =
   await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString("base64")}`);
 globalThis.sessionStorage = { getItem: () => null };
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const word = { type: "vocabulary", id: 1, text: "run" };
 const phrase = { type: "chunk", id: 2, text: "catch up" };
-const example = {
-  chunk: phrase.text, example: "Let's **catch up** soon.", translation: "我们找时间聊聊。",
-  forms: [{ expression: "catch up with", note: "叙旧" }],
+const example = { example: "Let's **catch up** soon.", translation: "我们找时间聊聊。" };
+const chunkCard = {
+  chunk: phrase.text,
+  forms: [
+    { expression: "catch up", note: "叙旧" },
+    { expression: "catch up on sth", note: "补做积压的事情" }
+  ],
+  examples: [
+    { ...example, formIndex: 0 },
+    { example: "I need to **catch up on** my emails.", translation: "我得处理积压的邮件。", formIndex: 1 },
+    { example: "Can I **catch up on** sleep this weekend?", translation: "我周末能补觉吗？", formIndex: 1 }
+  ],
   alternatives: [{ expression: "meet up", note: "见面" }, { expression: "chat", note: "聊天" }]
 };
+
+test("chunk quizzes require three distinct bilingual sentences covering every form", () => {
+  assert.deepEqual(readChunkCard(chunkCard), chunkCard);
+  const [a, b, c] = chunkCard.examples;
+  for (const examples of [
+    [a, b], [a, b, c, a], [a, b, null],
+    [a, b, { ...c, formIndex: 2 }], [a, b, { ...c, formIndex: "1" }],
+    [a, { ...b, formIndex: 0 }, { ...c, formIndex: 0 }],
+    [a, b, { ...c, translation: " " }],
+    [a, b, { ...c, translation: "我得处理积压的邮件！" }],
+    [a, b, { ...c, example: "I NEED TO catch up on my 10 emails!" }]
+  ]) assert.equal(readChunkCard({ ...chunkCard, examples }), null);
+  assert.equal(readChunkCard({ ...chunkCard, forms: [null, ...chunkCard.forms] }), null);
+  assert.ok(readChunkCard({ ...chunkCard, forms: chunkCard.forms.slice(0, 1),
+    examples: chunkCard.examples.map(item => ({ ...item, formIndex: 0 })) }));
+});
+
+test("the quiz route rejects missing examples and keeps dictation to one sentence", async t => {
+  let reply = chunkCard;
+  const upstream = t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ choices: [{ message: { content: JSON.stringify(reply) } }] }));
+  const generate = chunkMode => POST({
+    request: new Request("https://voluki.test/api/rio/generate-quiz", {
+      method: "POST", body: JSON.stringify({ material: phrase, chunkMode })
+    }),
+    locals: { runtime: { env: { DEEPSEEK_API_KEY: "test" } } }
+  });
+  assert.deepEqual(await (await generate()).json(), chunkCard);
+  assert.match(JSON.parse(upstream.mock.calls[0].arguments[1].body).messages[0].content, /Exactly 3/);
+  reply = example;
+  assert.equal((await generate()).status, 502);
+  assert.deepEqual(await (await generate("dictation")).json(), example);
+});
 
 test("only one request is prepared, and a ready result is consumed once", async () => {
   const next = createRioPrefetch();
@@ -107,19 +150,20 @@ test("invalid sentence examples retry before use and only studied cards are reta
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const next = createRioPrefetch();
   let calls = 0;
-  t.mock.method(globalThis, "fetch", async () =>
+  const fetch = t.mock.method(globalThis, "fetch", async () =>
     Response.json(++calls === 1 ? { ...example, example: "x".repeat(501) } : example));
   next.start("B", signal => loadChunkExample(phrase, signal));
   await flush();
   t.mock.timers.tick(1000);
-  const { text, card } = await next.take("B").promise;
-  assert.equal(text, "Let's catch up soon.");
+  const sentence = await next.take("B").promise;
+  assert.equal(sentence.example, "Let's catch up soon.");
+  assert.equal(JSON.parse(fetch.mock.calls[0].arguments[1].body).chunkMode, "dictation");
   assert.equal(calls, 2);
   const signal = new AbortController().signal;
   await loadChunkExample(phrase, signal);
   assert.equal(calls, 3);
-  rememberChunk(phrase, card);
-  assert.equal((await loadChunkExample(phrase, signal)).card.translation, example.translation);
+  rememberChunk(phrase, chunkCard.examples[0]);
+  assert.deepEqual(await loadChunkExample(phrase, signal), sentence);
   assert.equal(calls, 3);
 });
 
@@ -133,7 +177,7 @@ test("all quiz types validate incomplete data before promoting a background resu
     const key = quizKey(material, vocabularyStyle);
     count.set(key, (count.get(key) ?? 0) + 1);
     if (count.get(key) === 1) return Response.json({});
-    if (material.type === "chunk") return Response.json(example);
+    if (material.type === "chunk") return Response.json(chunkCard);
     if (material.type === "sentence_pattern") return Response.json({
       formula: "If", usage_tag: "condition", grammar_tip: "tip", quick_prompt: "prompt",
       examples: ["If you can, call.", "If it rains, stay."].map(en => ({ en, zh: "例句", highlight: "If" }))

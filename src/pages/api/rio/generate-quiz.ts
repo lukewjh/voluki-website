@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { resolveAiConfig } from "../../../lib/aiConfig";
-import { readChunkCard } from "../../../lib/rioChunk";
+import { chunkExampleCount, readChunkCard, readChunkSentence } from "../../../lib/rioChunk";
 import { readPatternCard } from "../../../lib/rioPattern";
 import { readVocabularyRound, vocabularyExampleCounts, vocabularyMeaningRule } from "../../../lib/rioVocabulary";
 import { rioLists, usesPhraseMatch } from "../../../lib/rioMaterials";
@@ -304,6 +304,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     isPhraseMatchQuiz ? 2 : material.type === "sentence_pattern" ? 3 : expectedCardCount;
   const selectedScenes = sample(isSpokenVocabularyQuiz ? spokenScenes : scenes, selectedSceneCount);
   const isChunkQuiz = material.type === "chunk";
+  const isChunkDictation = isChunkQuiz && body.chunkMode === "dictation";
   // The older { pattern } request still returns its original batched quiz.
   const isPatternCard = material.type === "sentence_pattern" && Boolean(body.material);
   const singleCard = isChunkQuiz || isPatternCard;
@@ -321,14 +322,19 @@ usage_tag: Briefly say in Simplified Chinese what this pattern lets the speaker 
 grammar_tip: Give one specific actionable grammar tip in Simplified Chinese.
 examples: Two short, natural spoken sentences in different everyday situations, both using this pattern. Translate each naturally into Simplified Chinese. For highlight, copy the fixed expression exactly as it appears in that sentence, including its actual tense and case. For a split construction copy its most characteristic contiguous part. No markdown.
 quick_prompt: Ask one short question in Simplified Chinese that invites the learner to use the pattern in a sentence about their own experience.`;
+  } else if (isChunkDictation) {
+    systemPrompt = `Write one short, natural spoken English sentence using the given chunk and translate it into Simplified Chinese.
+Return only a JSON object with plain text values: {"example":"...","translation":"..."}. No highlighting or markdown.`;
   } else if (isChunkQuiz) {
     systemPrompt = `Make one English chunk flashcard for a Chinese learner. Return only a JSON object:
-{"chunk":"...","forms":[{"expression":"...","note":"..."}],"alternatives":[{"expression":"...","note":"..."}],"example":"...","translation":"..."}
-chunk: Keep the entry as the heading, fixing clear errors only. If ambiguous, choose one common reading.
-forms: Give 1–2 distinct standard constructions for that reading. Show required subjects, objects, or complements with A/B, sth or sb where useful. Explain each construction's meaning and roles briefly in Simplified Chinese.
+{"chunk":"...","forms":[{"expression":"...","note":"..."}],"examples":[{"formIndex":0,"example":"...","translation":"..."}],"alternatives":[{"expression":"...","note":"..."}]}
+chunk: Keep the entry as the heading, fixing clear errors only.
+forms: Identify 1–${chunkExampleCount} distinct common standard constructions of the target, including transitive and intransitive uses when both are natural. Show required subjects, objects and complements with A/B, sth or sb where useful. Explain each construction's meaning, word order and roles briefly in Simplified Chinese. Never invent forms to fill a quota.
+examples: Exactly ${chunkExampleCount} short, natural spoken English sentences. Each must use the target chunk in the construction at forms[formIndex]. Use integer indices starting at 0. Cover every listed form at least once. If there are fewer forms than sentences, reuse a form in a new situation with a different communicative purpose.
+Each sentence must convey a different idea. Prefer distinct common senses when available. For a single sense, vary the situation, speaker's intent and message. Do not paraphrase the same event or merely change names, numbers, nouns or tense. Check the three Chinese meanings against each other and replace any redundant example before answering.
+example: Wrap the actual use of the target construction in **double asterisks**. translation: A natural Simplified Chinese translation of this sentence. Keep all other fields plain text.
 alternatives: Compare 2–3 common related expressions for the same situation. For each, give the English expression and one short Chinese note contrasting its register, nuance or grammar with the target. Show changed word order or sentence structure when needed; avoid implying literal interchangeability. Prefer everyday options and include a formal one when natural.
-example: One short sentence someone might actually say, using a target form. Wrap its actual use in **double asterisks**.
-translation: Natural Simplified Chinese for that sentence. Keep all other fields plain text.`;
+Before returning JSON, verify that all ${chunkExampleCount} examples match their formIndex and that no form is unused.`;
   } else if (isPhraseMatchQuiz) {
     systemPrompt = `You are an expert IELTS collocation trainer for Chinese learners.
 
@@ -603,9 +609,13 @@ ${selectedScenes.map((scene, index) => `${index + 1}. ${scene}`).join("\n")}`;
       return card ? jsonResponse({ raw_input: material.text, ...card })
         : jsonResponse({ error: "句型卡内容或例句高亮不完整，请重新生成。" }, 502);
     }
+    if (isChunkDictation) {
+      const sentence = readChunkSentence(parsed);
+      return sentence ? jsonResponse(sentence) : jsonResponse({ error: "口语例句或翻译不完整。" }, 502);
+    }
     if (isChunkQuiz) {
       const card = readChunkCard(parsed);
-      return card ? jsonResponse(card) : jsonResponse({ error: "词组卡内容不完整，请重新生成。" }, 502);
+      return card ? jsonResponse(card) : jsonResponse({ error: "词组卡内容不完整或例句重复，请重新生成。" }, 502);
     }
     const rawCards: unknown[] = Array.isArray(parsed.cards) ? parsed.cards : [];
 
