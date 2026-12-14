@@ -3,6 +3,8 @@ import { AI_SETTINGS_HEADER } from "./aiSettings";
 import { formatRioDay, type RioDictationEntry, type RioDictationType } from "./rioLibrary";
 import type { RioMaterial } from "./rioMaterials";
 import type { initRioPronunciation } from "./rioPronunciation";
+import { createRioPrefetch } from "./rioPrefetch";
+import { loadChunkExample, quizKey, rememberChunk } from "./rioQuiz";
 import { readVocabularyMeanings } from "./rioVocabulary";
 
 const groupSize = 10;
@@ -13,14 +15,13 @@ const normalize = (text: string, isSentence: boolean) => {
   return (isSentence ? normalized.replace(/(?!['-])\p{P}/gu, " ") : normalized).trim().replace(/\s+/g, " ");
 };
 
-type SpokenExample = { text: string; translation: string };
+type SpokenExample = Awaited<ReturnType<typeof loadChunkExample>>;
 
 export function initRioDictation(
   type: RioDictationType,
   getEntries: () => RioDictationEntry[],
   speech: ReturnType<typeof initRioPronunciation>,
-  shuffle: (entries: RioDictationEntry[]) => RioDictationEntry[],
-  loadExample?: (material: RioMaterial) => Promise<SpokenExample>
+  shuffle: (entries: RioDictationEntry[]) => RioDictationEntry[]
 ) {
   const isSentence = type === "chunk";
   const itemUnit = { vocabulary: "个词", chunk: "句", idiom: "条习语" }[type];
@@ -53,7 +54,15 @@ export function initRioDictation(
   let groups: RioDictationEntry[][] = [];
   let timeline: { day: string; groupIndexes: number[] }[] = [];
   let run: { group: number; entries: RioDictationEntry[]; index: number; attempts: ("correct" | "missed" | undefined)[] } | undefined;
-  let question: { material: RioMaterial; answer: string; translation?: string; loading?: boolean } | undefined;
+  const nextExample = createRioPrefetch<SpokenExample>();
+  let question: {
+    material: RioMaterial;
+    answer: string;
+    translation?: string;
+    loading?: boolean;
+    controller?: AbortController;
+    prepared?: Promise<SpokenExample>;
+  } | undefined;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   let correctTimer: number | undefined;
   let arrival: { animation: Animation; timer: number } | undefined;
@@ -89,23 +98,31 @@ export function initRioDictation(
     clearArrival();
     const isCurrent = () => dialog.open && question === current;
     const setStatus = (message: string) => { if (isCurrent()) audioStatus.textContent = message; };
-    if (loadExample && !current.answer) {
+    if (isSentence && !current.answer) {
       current.loading = true;
       speech.stop();
       setStatus("正在生成口语例句…");
       // Unlock media playback during the click, while the example is still being generated.
       void speech.prepare().catch(() => {});
       try {
-        const example = await loadExample(current.material);
+        current.controller ??= new AbortController();
+        const example = await (current.prepared ?? loadChunkExample(current.material, current.controller.signal));
         if (!isCurrent()) return;
+        rememberChunk(current.material, example.card);
         current.answer = example.text;
-        current.translation = example.translation;
+        current.translation = example.card.translation;
         hint.disabled = false;
         submit.disabled = !input.value.trim();
+        const upcoming = run && run.entries[run.index + 1]?.material;
+        if (upcoming && upcoming.id !== current.material.id) {
+          nextExample.start(quizKey(upcoming), signal => loadChunkExample(upcoming, signal));
+        }
       } catch (error) {
-        setStatus(error instanceof Error ? error.message : "口语例句生成失败，请点喇叭重试。");
+        const message = error instanceof Error ? error.message : "口语例句生成失败。";
+        setStatus(message + " 请点喇叭重试。");
         return;
       } finally {
+        current.prepared = undefined;
         current.loading = false;
       }
     }
@@ -126,11 +143,27 @@ export function initRioDictation(
     clearArrival();
   }
 
+  function stopQuestions() {
+    clearTransition();
+    speech.stop();
+    question?.controller?.abort();
+    question = undefined;
+    nextExample.clear();
+  }
+
   function showQuestion(animate = false) {
     if (!run) return;
     clearTransition();
     const { material } = run.entries[run.index];
-    question = { material, answer: isSentence ? "" : material.text };
+    question?.controller?.abort();
+    // Claim the request before the arrival animation, so retries stop on navigation.
+    const prepared = isSentence ? nextExample.take(quizKey(material)) : undefined;
+    question = {
+      material,
+      answer: isSentence ? "" : material.text,
+      controller: prepared?.controller,
+      prepared: prepared?.promise
+    };
     progress.textContent = `第 ${run.group + 1} 组 · ${run.index + 1} / ${run.entries.length}`;
     groupsPage.hidden = resultPage.hidden = true;
     questionForm.hidden = false;
@@ -188,9 +221,7 @@ export function initRioDictation(
   }
 
   function showGroups() {
-    clearTransition();
-    speech.stop();
-    question = undefined;
+    stopQuestions();
     run = undefined;
     progress.textContent = `${pool.length} ${itemUnit} · ${groups.length} 组`;
     questionForm.hidden = resultPage.hidden = true;
@@ -218,9 +249,7 @@ export function initRioDictation(
 
   function finishGroup() {
     if (!run) return;
-    clearTransition();
-    speech.stop();
-    question = undefined;
+    stopQuestions();
     completed.add(run.group);
     progress.textContent = `第 ${run.group + 1} 组`;
     questionForm.hidden = true;
@@ -281,9 +310,7 @@ export function initRioDictation(
   });
   dialog.addEventListener("close", () => {
     if (dialog.open) return;
-    clearTransition();
-    speech.stop();
-    question = undefined;
+    stopQuestions();
     run = undefined;
   });
   dialog.querySelectorAll("[data-dictation-back]").forEach(button => button.addEventListener("click", showGroups));

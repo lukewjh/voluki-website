@@ -532,6 +532,7 @@ ${selectedScenes.map((scene, index) => `${index + 1}. ${scene}`).join("\n")}`;
     response = await fetch(`${apiBaseUrl}/chat/completions`, {
       redirect: "manual",
       method: "POST",
+      signal: request.signal,
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json"
@@ -571,7 +572,10 @@ ${selectedScenes.map((scene, index) => `${index + 1}. ${scene}`).join("\n")}`;
 
   if (!response.ok) {
     const message = await getAiErrorMessage(response);
-    return jsonResponse({ error: message || "AI request failed" }, response.status || 502);
+    const failure = jsonResponse({ error: message || "AI request failed" }, response.status || 502);
+    const retryAfter = response.headers.get("Retry-After");
+    if (retryAfter) failure.headers.set("Retry-After", retryAfter);
+    return failure;
   }
 
   let data;

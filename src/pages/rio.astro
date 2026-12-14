@@ -1682,10 +1682,12 @@ import { rioLists } from "../lib/rioMaterials";
     import { getRioShortcut } from "../lib/rioKeyboard";
     import { initRioPronunciation } from "../lib/rioPronunciation";
     import { startSmallTalk } from "../lib/rioSmallTalk";
-    import { readChunkCard, type ChunkCard } from "../lib/rioChunk";
-    import { readPatternCard, type PatternCard } from "../lib/rioPattern";
+    import type { ChunkCard } from "../lib/rioChunk";
+    import type { PatternCard } from "../lib/rioPattern";
+    import { createRioPrefetch } from "../lib/rioPrefetch";
+    import { loadQuiz, quizKey, rememberChunk, requestQuizBatch } from "../lib/rioQuiz";
     import { rioLists, usesPhraseMatch, type RioMaterial, type RioType } from "../lib/rioMaterials";
-    import { readVocabularyRound, vocabularyExampleCounts } from "../lib/rioVocabulary";
+    import { vocabularyExampleCounts } from "../lib/rioVocabulary";
     import { startVocabularyGame } from "../lib/rioVocabularyGame";
     import { aiRequestHeaders } from "../lib/aiClient";
     const modal = document.querySelector("[data-rio-modal]");
@@ -1768,6 +1770,7 @@ import { rioLists } from "../lib/rioMaterials";
       lastFocusedElement: null
     };
     let quizSession: AbortController | undefined;
+    const nextQuiz = createRioPrefetch<Awaited<ReturnType<typeof loadQuiz>>>();
     let talkSession: AbortController | undefined;
     let quizMatchHeightFrame;
     let quizMatchResizeTimer;
@@ -2220,6 +2223,7 @@ import { rioLists } from "../lib/rioMaterials";
       window.clearTimeout(quizMatchResizeTimer);
       window.cancelAnimationFrame(quizMatchHeightFrame);
       quizSession?.abort();
+      nextQuiz.clear();
       talkSession?.abort();
       quizStage?.replaceChildren();
       quizState.cards = [];
@@ -3092,72 +3096,16 @@ import { rioLists } from "../lib/rioMaterials";
       bindQuizNav();
     };
 
-    const requestQuiz = async (material, batchIndex, signal?: AbortSignal) => {
-      const response = await fetch("/api/rio/generate-quiz", {
-        method: "POST",
-        headers: { ...aiRequestHeaders(), Accept: "application/json" },
-        body: JSON.stringify({
-          material: {
-            id: material.id,
-            type: material.type,
-            text: material.text
-          },
-          batchIndex,
-          ...(isVocabularyMatchQuiz(material) ? { vocabularyStyle: getVocabularyStyle() } : {})
-        }),
-        signal
-      });
-      const data = await response.json().catch(() => ({}));
-
-      if (!response.ok) {
-        const ray = response.headers.get("cf-ray");
-        throw new Error(data.error ?? `Quiz 请求失败（HTTP ${response.status}${ray ? `，Ray ID ${ray}` : ""}），请稍后重试。`);
-      }
-
-      return data;
-    };
-
-    const chunkDictationCards = new Map<string, Promise<ChunkCard>>();
-    const loadChunkDictationExample = async (material: RioMaterial) => {
-      const key = material.text;
-      let pending = chunkDictationCards.get(key);
-      if (!pending) {
-        pending = requestQuiz(material, 0).then((data) => {
-          const card = readChunkCard(data);
-          if (!card) throw new Error("词组卡内容不完整，请重新生成。");
-          return card;
-        });
-        chunkDictationCards.set(key, pending);
-      }
-      try {
-        const { example, translation } = await pending;
-        const text = example.replace(/\*\*([^*]+)\*\*/g, "$1").replace(/\s+/g, " ").trim();
-        if (!text || text.length > 500) throw new Error("口语例句为空或过长，请点喇叭重新生成。");
-        return { text, translation };
-      } catch (error) {
-        if (chunkDictationCards.get(key) === pending) chunkDictationCards.delete(key);
-        throw error;
-      }
-    };
-
-    const requestQuizBatch = async (material, batchIndex) => {
-      const data = await requestQuiz(material, batchIndex, quizSession?.signal);
-      const cards = Array.isArray(data.cards) ? data.cards : [];
-      const expectedBatchSize = isPhraseMatchQuiz(material)
-        ? 6
-        : isSentencePatternQuiz(material)
-          ? batchIndex === 0 ? 3 : 1
-          : getQuizExpectedCount(material);
-
-      if (cards.length !== expectedBatchSize) {
-        throw new Error(`AI 没有返回完整的 ${expectedBatchSize} 张 Quiz 卡片。`);
-      }
-
-      return { cards, batch: data.batch ?? {} };
+    const prepareNextQuiz = (current: RioMaterial) => {
+      const next = getNextQuizMaterial();
+      if (!next || next.id === current.id || next.type === "idiom") return;
+      const style = getVocabularyStyle();
+      nextQuiz.start(quizKey(next, style), signal => loadQuiz(next, style, signal));
     };
 
     async function loadRemainingQuizBatches(material, currentGeneration, startBatchIndex) {
       if (
+        !quizSession ||
         (!isPhraseMatchQuiz(material) && !isSentencePatternQuiz(material)) ||
         quizState.isBackgroundLoading
       ) return;
@@ -3171,7 +3119,7 @@ import { rioLists } from "../lib/rioMaterials";
           batchIndex < quizState.batchCount;
           batchIndex += 1
         ) {
-          const data = await requestQuizBatch(material, batchIndex);
+          const data = await requestQuizBatch(material, batchIndex, quizSession.signal);
           if (currentGeneration !== quizState.generationId) return;
 
           const currentItemStart = isPhraseMatchQuiz(material)
@@ -3205,11 +3153,11 @@ import { rioLists } from "../lib/rioMaterials";
       }
     }
 
-    const generateQuiz = async (material) => {
+    const generateQuiz = async (material: RioMaterial) => {
       quizSession?.abort();
-      const isChunk = material.type === "chunk";
-      const isPattern = isSentencePatternQuiz(material);
-      quizSession = new AbortController();
+      const style = getVocabularyStyle();
+      const prepared = nextQuiz.take(quizKey(material, style));
+      quizSession = prepared?.controller ?? new AbortController();
       const { signal } = quizSession;
       const currentGeneration = quizState.generationId + 1;
 
@@ -3226,43 +3174,27 @@ import { rioLists } from "../lib/rioMaterials";
       renderQuizLoading();
 
       try {
-        if ((isChunk || isPattern || isVocabularyMatchQuiz(material)) && quizStage instanceof HTMLElement) {
-          const data = await requestQuiz(material, 0, signal);
-          if (currentGeneration !== quizState.generationId) return;
-          quizState.isLoading = false;
-          stopQuizLoadingMessages();
-          if (isPattern) {
-            const card = readPatternCard(data);
-            if (!card) throw new Error("句型卡内容不完整，请重新生成。");
-            renderPatternCard(quizStage, card);
-            return;
-          }
-          if (isChunk) {
-            const card = readChunkCard(data);
-            if (!card) throw new Error("词组卡内容不完整，请重新生成。");
-            chunkDictationCards.set(material.text, Promise.resolve(card));
-            renderChunkCard(quizStage, card, material);
-            return;
-          }
-          const round = readVocabularyRound(data, getQuizExpectedCount(material));
-          if (!round) throw new Error("这组例句的格式不完整，请重新生成。");
-          startVocabularyGame(quizStage, round, signal, playQuizTone, renderQuizComplete);
-          return;
-        }
-        const data = await requestQuizBatch(material, 0);
-        if (currentGeneration !== quizState.generationId) return;
-        quizState.cards = data.cards;
-        quizState.batchCount = Number(data.batch.batchCount) || 1;
-        quizState.nextBatchIndex = 1;
+        const data = await (prepared?.promise ?? loadQuiz(material, style, signal));
+        if (currentGeneration !== quizState.generationId || !(quizStage instanceof HTMLElement)) return;
         quizState.isLoading = false;
-
-        renderQuizCard();
-        if (
-          (isPhraseMatchQuiz(material) || isSentencePatternQuiz(material)) &&
-          quizState.nextBatchIndex < quizState.batchCount
-        ) {
-          void loadRemainingQuizBatches(material, currentGeneration, quizState.nextBatchIndex);
+        stopQuizLoadingMessages();
+        if (data.kind === "pattern") {
+          renderPatternCard(quizStage, data.card);
+        } else if (data.kind === "chunk") {
+          rememberChunk(material, data.card);
+          renderChunkCard(quizStage, data.card, material);
+        } else if (data.kind === "vocabulary") {
+          startVocabularyGame(quizStage, data.round, signal, playQuizTone, renderQuizComplete);
+        } else {
+          quizState.cards = data.cards;
+          quizState.batchCount = Number(data.batch.batchCount) || 1;
+          quizState.nextBatchIndex = 1;
+          renderQuizCard();
+          if (isPhraseMatchQuiz(material) && quizState.nextBatchIndex < quizState.batchCount) {
+            void loadRemainingQuizBatches(material, currentGeneration, quizState.nextBatchIndex);
+          }
         }
+        prepareNextQuiz(material);
       } catch (error) {
         if (currentGeneration !== quizState.generationId) return;
 
@@ -3655,7 +3587,7 @@ import { rioLists } from "../lib/rioMaterials";
     const speech = initRioPronunciation(libraryGrid!, getRioAudioContext);
     const { getQuizMaterials, getDictationEntries } = initRioLibrary(speech.pronounce);
     initRioDictation("vocabulary", () => getDictationEntries("vocabulary"), speech, shuffleItems);
-    initRioDictation("chunk", () => getDictationEntries("chunk"), speech, shuffleItems, loadChunkDictationExample);
+    initRioDictation("chunk", () => getDictationEntries("chunk"), speech, shuffleItems);
     initRioDictation("idiom", () => getDictationEntries("idiom"), speech, shuffleItems);
 
     document.addEventListener("keydown", (event) => {
