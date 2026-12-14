@@ -879,6 +879,11 @@ import { rioLists } from "../lib/rioMaterials";
       overflow-wrap: anywhere;
     }
 
+    :global([data-rio-quiz-material-badge] .rio-material-badge.sentence_pattern) {
+      /* Keep the single-line pill radius when a long pattern wraps. */
+      border-radius: 12px;
+    }
+
     :global(.rio-material-badge.chunk),
     :global(.rio-material-badge.idiom) {
       background: color-mix(in srgb, #e5484d 12%, transparent);
@@ -1050,7 +1055,7 @@ import { rioLists } from "../lib/rioMaterials";
       gap: 18px;
     }
 
-    :global(.rio-chunk-card) {
+    :global(.rio-example-card) {
       display: grid;
       gap: 14px;
       min-width: 0;
@@ -1058,21 +1063,22 @@ import { rioLists } from "../lib/rioMaterials";
       justify-items: start;
     }
 
-    :global(.rio-chunk-card section) {
+    :global(.rio-example-card section) {
       width: 100%;
       min-width: 0;
     }
 
-    :global(.rio-chunk-card h3) {
+    :global(.rio-example-card h3) {
       margin: 0 0 6px;
       font-size: 15px;
     }
 
-    :global(.rio-chunk-card dl) {
+    :global(#rio-example-extra p),
+    :global(.rio-example-card dl) {
       margin: 0;
     }
 
-    :global(.rio-chunk-card dl > div) {
+    :global(.rio-example-card dl > div) {
       display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
       gap: 12px;
@@ -1081,17 +1087,17 @@ import { rioLists } from "../lib/rioMaterials";
       line-height: 1.5;
     }
 
-    :global(.rio-chunk-card dt) { font-weight: 700; }
-    :global(.rio-chunk-card dd) { margin: 0; }
+    :global(.rio-example-card dt) { font-weight: 700; }
+    :global(.rio-example-card dd) { margin: 0; }
 
     @media (max-width: 540px) {
-      :global(.rio-chunk-card dl > div) {
+      :global(.rio-example-card dl > div) {
         grid-template-columns: 1fr;
         gap: 2px;
       }
     }
 
-    :global(.rio-chunk-card .rio-chunk-heading) {
+    :global(.rio-example-card .rio-example-heading) {
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -1099,24 +1105,24 @@ import { rioLists } from "../lib/rioMaterials";
       margin-bottom: 10px;
     }
 
-    :global(.rio-chunk-heading span) {
+    :global(.rio-example-heading span) {
       color: var(--muted);
       font-size: 13px;
       font-weight: 500;
     }
 
-    :global(.rio-chunk-card .rio-quiz-sentence) {
+    :global(.rio-example-card .rio-quiz-sentence) {
       display: grid;
       grid-template-columns: minmax(0, 1fr) 44px;
       gap: 8px;
       padding: 14px 10px 12px 18px;
     }
 
-    :global(.rio-chunk-card .rio-quiz-sentence + .rio-quiz-sentence) {
+    :global(.rio-example-card .rio-quiz-sentence + .rio-quiz-sentence) {
       margin-top: 10px;
     }
 
-    :global(.rio-chunk-check) {
+    :global(.rio-example-check) {
       display: grid;
       place-items: center;
       align-self: center;
@@ -1124,7 +1130,7 @@ import { rioLists } from "../lib/rioMaterials";
       cursor: pointer;
     }
 
-    :global(.rio-chunk-check input) {
+    :global(.rio-example-check input) {
       width: 22px;
       height: 22px;
       margin: 0;
@@ -1132,41 +1138,41 @@ import { rioLists } from "../lib/rioMaterials";
       accent-color: var(--accent);
     }
 
-    :global(.rio-chunk-actions .rio-quiz-complete-button:disabled) {
+    :global(.rio-example-actions .rio-quiz-complete-button:disabled) {
       cursor: not-allowed;
       opacity: 0.4;
       transform: none;
     }
 
     @media (max-width: 540px) {
-      :global(.rio-chunk-card .rio-quiz-sentence) {
+      :global(.rio-example-card .rio-quiz-sentence) {
         padding: 12px 4px 10px 12px;
         font-size: 17px;
         gap: 2px;
       }
     }
 
-    :global(.rio-chunk-card details:not([open]) .when-open),
-    :global(.rio-chunk-card details[open] .when-closed) {
+    :global(.rio-example-card details:not([open]) .when-open),
+    :global(.rio-example-card details[open] .when-closed) {
       display: none;
     }
 
-    :global(.rio-chunk-card details p) {
+    :global(.rio-example-card details p) {
       margin: 0;
       line-height: 1.7;
     }
 
-    :global(.rio-chunk-card .rio-quiz-sentence p) {
+    :global(.rio-example-card .rio-quiz-sentence p) {
       margin: 0 0 4px;
     }
 
-    :global(.rio-chunk-card details) {
+    :global(.rio-example-card details) {
       color: var(--muted);
       font-size: 14px;
       font-weight: 400;
     }
 
-    :global(.rio-chunk-card summary) {
+    :global(.rio-example-card summary) {
       width: fit-content;
       padding: 3px 0;
       cursor: pointer;
@@ -1174,19 +1180,19 @@ import { rioLists } from "../lib/rioMaterials";
       font-weight: 600;
     }
 
-    :global(.rio-chunk-card details strong) {
+    :global(.rio-example-card details strong) {
       display: block;
       color: var(--text);
     }
 
-    :global(.rio-chunk-actions) {
+    :global(.rio-example-actions) {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       gap: 4px 20px;
     }
 
-    :global(.rio-chunk-more) {
+    :global(.rio-example-more) {
       min-height: 44px;
       border: 0;
       background: transparent;
@@ -1198,9 +1204,9 @@ import { rioLists } from "../lib/rioMaterials";
       cursor: pointer;
     }
 
-    :global(.rio-chunk-more:hover),
-    :global(.rio-chunk-more[aria-expanded="true"]),
-    :global(.rio-chunk-card summary:hover) {
+    :global(.rio-example-more:hover),
+    :global(.rio-example-more[aria-expanded="true"]),
+    :global(.rio-example-card summary:hover) {
       color: var(--text);
     }
 
@@ -1804,7 +1810,7 @@ import { rioLists } from "../lib/rioMaterials";
     const quizChoices: Record<Exclude<RioType, "idiom">, [string, string]> = {
       vocabulary: ["撞撞消", "配对例句和词义"],
       chunk: ["词组练习", "逐句勾选口语例句，查看对应搭配和用法"],
-      sentence_pattern: ["句型练习", "查看句型结构和例句，再试着造句"],
+      sentence_pattern: ["句型练习", "逐句勾选口语例句，查看句型结构和语法提醒"],
       adverb: ["副词练习", "根据语境选择合适的副词"]
     };
     const quizCloseButtons = document.querySelectorAll("[data-rio-quiz-close]");
@@ -2415,90 +2421,101 @@ import { rioLists } from "../lib/rioMaterials";
       generateQuiz(nextMaterial);
     };
 
-    const renderPatternCard = (stage: HTMLElement, card: PatternCard) => {
-      const template = document.querySelector<HTMLTemplateElement>("#rio-pattern-template")!;
-      const content = template.content.cloneNode(true) as DocumentFragment;
-      content.querySelector("[data-usage]")!.textContent = card.usage_tag;
-      content.querySelector("[data-formula]")!.textContent = card.formula;
-      content.querySelector("[data-tip]")!.textContent = card.grammar_tip;
-      content.querySelector("[data-prompt]")!.textContent = card.quick_prompt;
-      content.querySelectorAll("li").forEach((row, index) => {
-        const { en, zh, highlight } = card.examples[index];
-        const start = en.indexOf(highlight);
-        const mark = document.createElement("mark");
-        mark.className = "rio-quiz-target-word";
-        mark.textContent = highlight;
-        row.querySelector("[data-example]")!.append(en.slice(0, start), mark, en.slice(start + highlight.length));
-        row.querySelector("[data-translation]")!.textContent = zh;
-      });
-      const next = getNextQuizMaterial();
-      const button = content.querySelector("button")!;
-      if (next && next.id !== quizState.material?.id) button.addEventListener("click", startNextQuizMaterial);
-      else button.remove();
-      stage.replaceChildren(content);
+    type SpokenExample = {
+      sentenceHtml: string;
+      translation: string;
+      expression?: string;
+      note: string;
     };
 
-    const renderChunkCard = (stage: HTMLElement, card: ChunkCard, material: RioMaterial) => {
+    const renderExampleCard = (
+      stage: HTMLElement, material: RioMaterial, examples: SpokenExample[], extraHtml: string
+    ) => {
       const next = getNextQuizMaterial();
-      const original = material.text.trim().replace(/\s+/g, " ");
-      const changed = original !== card.chunk.replace(/\s+/g, " ");
-      const examples = card.examples.map(({ example, translation, formIndex }, index) => {
-        const form = card.forms[formIndex];
-        const sentence = escapeHtml(example).replace(/\*\*([^*]+)\*\*/g, '<mark class="rio-quiz-target-word">$1</mark>');
-        return `<div class="rio-quiz-sentence">
+      const isPattern = material.type === "sentence_pattern";
+      const moreLabel = isPattern ? "语法提醒" : "同义替换";
+      const rows = examples.map(({ sentenceHtml, translation, expression, note }, index) =>
+        `<div class="rio-quiz-sentence">
           <div>
-            <p lang="en">${sentence}</p>
+            <p lang="en">${sentenceHtml}</p>
             <details>
               <summary><span class="when-closed">显示中文</span><span class="when-open">收起中文</span></summary>
               <p lang="zh-CN">${escapeHtml(translation)}</p>
             </details>
             <details>
-              <summary>标准完整形态</summary>
-              <strong lang="en">${escapeHtml(form.expression)}</strong>
-              <p lang="zh-CN">${escapeHtml(form.note)}</p>
+              <summary>${isPattern ? "句型解析" : "标准完整形态"}</summary>
+              ${expression ? `<strong lang="en">${escapeHtml(expression)}</strong>` : ""}
+              <p lang="zh-CN">${escapeHtml(note)}</p>
             </details>
           </div>
-          <label class="rio-chunk-check">
+          <label class="rio-example-check">
             <input type="checkbox" autocomplete="off" aria-label="完成第 ${index + 1} 句" />
           </label>
-        </div>`;
-      }).join("");
-      stage.innerHTML = `<article class="rio-chunk-card">
+        </div>`
+      ).join("");
+      stage.innerHTML = `<div class="rio-example-card">
         <section>
-          <h3 class="rio-chunk-heading">口语例句<span aria-live="polite" data-chunk-progress></span></h3>
-          ${examples}
+          <h3 class="rio-example-heading">口语例句<span aria-live="polite" data-example-progress></span></h3>
+          ${rows}
         </section>
-        <div class="rio-chunk-actions">
-          ${next && next.id !== material.id ? '<button class="rio-quiz-complete-button primary" type="button" data-rio-quiz-next-material disabled>下一个词组</button>' : ""}
-          <button class="rio-chunk-more" type="button" aria-expanded="false" aria-controls="rio-chunk-alternatives">+同义替换</button>
+        <div class="rio-example-actions">
+          ${next && next.id !== material.id ? `<button class="rio-quiz-complete-button primary" type="button" data-rio-quiz-next-material disabled>${isPattern ? "下一个句型" : "下一个词组"}</button>` : ""}
+          <button class="rio-example-more" type="button" aria-expanded="false" aria-controls="rio-example-extra">+${moreLabel}</button>
         </div>
-        <section id="rio-chunk-alternatives" hidden>
-          ${changed ? `<p>修订词组 · <strong lang="en">${escapeHtml(card.chunk)}</strong></p>` : ""}
-          <h3>常见同族 / 替换搭配</h3>
-          <dl>${card.alternatives.map(({ expression, note }) =>
-            `<div><dt lang="en">${escapeHtml(expression)}</dt><dd>${escapeHtml(note)}</dd></div>`
-          ).join("")}</dl>
-        </section>
-      </article>`;
-      const checks = Array.from(stage.querySelectorAll<HTMLInputElement>(".rio-chunk-check input"));
-      const progress = stage.querySelector<HTMLElement>("[data-chunk-progress]")!;
+        <section id="rio-example-extra" hidden>${extraHtml}</section>
+      </div>`;
+      const checks = Array.from(stage.querySelectorAll<HTMLInputElement>(".rio-example-check input"));
+      const progress = stage.querySelector<HTMLElement>("[data-example-progress]")!;
       const nextButton = stage.querySelector<HTMLButtonElement>("[data-rio-quiz-next-material]");
       const updateProgress = () => {
         const completed = checks.filter(check => check.checked).length;
-        progress.textContent = `已勾选 ${completed} / ${card.examples.length}`;
-        if (nextButton) nextButton.disabled = completed !== card.examples.length;
+        progress.textContent = `已勾选 ${completed} / ${examples.length}`;
+        if (nextButton) nextButton.disabled = completed !== examples.length;
       };
       checks.forEach(check => check.addEventListener("change", updateProgress));
       updateProgress();
       nextButton?.addEventListener("click", startNextQuizMaterial);
 
-      const more = stage.querySelector<HTMLButtonElement>(".rio-chunk-more")!;
-      const alternatives = stage.querySelector<HTMLElement>("#rio-chunk-alternatives")!;
+      const more = stage.querySelector<HTMLButtonElement>(".rio-example-more")!;
+      const extra = stage.querySelector<HTMLElement>("#rio-example-extra")!;
       more.addEventListener("click", () => {
-        alternatives.hidden = !alternatives.hidden;
-        more.setAttribute("aria-expanded", String(!alternatives.hidden));
-        more.textContent = alternatives.hidden ? "+同义替换" : "−收起同义替换";
+        extra.hidden = !extra.hidden;
+        more.setAttribute("aria-expanded", String(!extra.hidden));
+        more.textContent = (extra.hidden ? "+" : "−收起") + moreLabel;
       });
+    };
+
+    const renderPatternCard = (stage: HTMLElement, card: PatternCard, material: RioMaterial) => {
+      const template = document.querySelector<HTMLTemplateElement>("#rio-pattern-template")!;
+      const content = template.content.cloneNode(true) as DocumentFragment;
+      content.querySelector("[data-usage]")!.textContent = card.usage_tag;
+      content.querySelector("[data-formula]")!.textContent = card.formula;
+      const examples = card.examples.map(({ en, zh, highlight, note }) => {
+        const start = en.indexOf(highlight);
+        const sentenceHtml = escapeHtml(en.slice(0, start)) +
+          `<mark class="rio-quiz-target-word">${escapeHtml(highlight)}</mark>` +
+          escapeHtml(en.slice(start + highlight.length));
+        return { sentenceHtml, translation: zh, note };
+      });
+      const body = content.querySelector<HTMLElement>("[data-pattern-examples]")!;
+      renderExampleCard(body, material, examples, `<p lang="zh-CN">${escapeHtml(card.grammar_tip)}</p>`);
+      stage.replaceChildren(content);
+    };
+
+    const renderChunkCard = (stage: HTMLElement, card: ChunkCard, material: RioMaterial) => {
+      const original = material.text.trim().replace(/\s+/g, " ");
+      const changed = original !== card.chunk.replace(/\s+/g, " ");
+      const examples = card.examples.map(({ example, translation, formIndex }) => ({
+        sentenceHtml: escapeHtml(example).replace(/\*\*([^*]+)\*\*/g, '<mark class="rio-quiz-target-word">$1</mark>'),
+        translation,
+        ...card.forms[formIndex]
+      }));
+      renderExampleCard(stage, material, examples, `
+        ${changed ? `<p>修订词组 · <strong lang="en">${escapeHtml(card.chunk)}</strong></p>` : ""}
+        <h3>常见同族 / 替换搭配</h3>
+        <dl>${card.alternatives.map(({ expression, note }) =>
+          `<div><dt lang="en">${escapeHtml(expression)}</dt><dd>${escapeHtml(note)}</dd></div>`
+        ).join("")}</dl>`);
     };
 
     const launchQuizCompleteConfetti = () => {
@@ -3305,7 +3322,7 @@ import { rioLists } from "../lib/rioMaterials";
         quizState.isLoading = false;
         stopQuizLoadingMessages();
         if (data.kind === "pattern") {
-          renderPatternCard(quizStage, data.card);
+          renderPatternCard(quizStage, data.card, material);
         } else if (data.kind === "chunk") {
           rememberChunk(material, data.card.examples[0]);
           renderChunkCard(quizStage, data.card, material);

@@ -18,6 +18,17 @@ globalThis.sessionStorage = { getItem: () => null };
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const word = { type: "vocabulary", id: 1, text: "run" };
 const phrase = { type: "chunk", id: 2, text: "catch up" };
+const pattern = { type: "sentence_pattern", id: 3, text: "If ..., ..." };
+const patternCard = {
+  formula: "If [condition], [result].",
+  usage_tag: "表达条件和结果。",
+  grammar_tip: "条件从句在前时，用逗号隔开主句。",
+  examples: [
+    { en: "If it rains, we'll stay in.", zh: "要是下雨，我们就待在家里。", highlight: "If", note: "it rains 是条件，we'll stay in 是结果。" },
+    { en: "If you're free, call me.", zh: "你要是有空就给我打电话。", highlight: "If", note: "you're free 是条件，call me 是请求。" },
+    { en: "If I miss the bus, I'll walk.", zh: "如果没赶上公交车，我就走过去。", highlight: "If", note: "I miss the bus 是条件，I'll walk 是打算。" }
+  ]
+};
 const example = { example: "Let's **catch up** soon.", translation: "我们找时间聊聊。" };
 const chunkCard = {
   chunk: phrase.text,
@@ -64,6 +75,31 @@ test("the quiz route rejects missing examples and keeps dictation to one sentenc
   reply = example;
   assert.equal((await generate()).status, 502);
   assert.deepEqual(await (await generate("dictation")).json(), example);
+});
+
+test("pattern cards require three distinct annotated examples and no writing prompt", async t => {
+  let reply = patternCard;
+  const upstream = t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ choices: [{ message: { content: JSON.stringify(reply) } }] }));
+  const generate = () => POST({
+    request: new Request("https://voluki.test/api/rio/generate-quiz", {
+      method: "POST", body: JSON.stringify({ material: pattern })
+    }),
+    locals: { runtime: { env: { DEEPSEEK_API_KEY: "test" } } }
+  });
+  assert.deepEqual(await (await generate()).json(), { raw_input: pattern.text, ...patternCard });
+  const prompt = JSON.parse(upstream.mock.calls[0].arguments[1].body).messages[0].content;
+  assert.match(prompt, /Exactly 3/);
+  assert.doesNotMatch(prompt, /quick_prompt/);
+  const [a, b, c] = patternCard.examples;
+  for (const examples of [
+    [a, b], [a, b, c, a], [a, b, null], [a, b, { ...c, note: " " }],
+    [a, b, { ...c, highlight: "unless" }], [a, b, { ...c, zh: a.zh }],
+    [a, b, { ...c, en: b.en + "!" }]
+  ]) {
+    reply = { ...patternCard, examples };
+    assert.equal((await generate()).status, 502);
+  }
 });
 
 test("only one request is prepared, and a ready result is consumed once", async () => {
@@ -178,17 +214,14 @@ test("all quiz types validate incomplete data before promoting a background resu
     count.set(key, (count.get(key) ?? 0) + 1);
     if (count.get(key) === 1) return Response.json({});
     if (material.type === "chunk") return Response.json(chunkCard);
-    if (material.type === "sentence_pattern") return Response.json({
-      formula: "If", usage_tag: "condition", grammar_tip: "tip", quick_prompt: "prompt",
-      examples: ["If you can, call.", "If it rains, stay."].map(en => ({ en, zh: "例句", highlight: "If" }))
-    });
+    if (material.type === "sentence_pattern") return Response.json(patternCard);
     if (material.type === "adverb") return Response.json({ cards: [{}, {}, {}] });
     return Response.json({ meanings: ["跑"], examples: Array.from({ length: vocabularyStyle === "spoken" ? 3 : 5 },
       (_, i) => ({ meaning: 0, sentence: `I **run** ${i} miles.` })) });
   });
   for (const [material, style, kind] of [
     [word, "spoken", "vocabulary"], [word, "academic", "vocabulary"], [phrase, "spoken", "chunk"],
-    [{ type: "sentence_pattern", text: "If", id: 3 }, "spoken", "pattern"],
+    [pattern, "spoken", "pattern"],
     [{ type: "adverb", text: "often", id: 4 }, "spoken", "batch"]
   ]) {
     const key = quizKey(material, style);

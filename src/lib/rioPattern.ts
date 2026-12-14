@@ -1,10 +1,11 @@
-type PatternExample = { en: string; zh: string; highlight: string };
+import { distinctExampleTexts, spokenExampleCount } from "./rioExamples";
+
+type PatternExample = { en: string; zh: string; highlight: string; note: string };
 export type PatternCard = {
   formula: string;
   usage_tag: string;
   grammar_tip: string;
   examples: PatternExample[];
-  quick_prompt: string;
 };
 
 const clean = (value: unknown) => typeof value === "string" ? value.trim() : "";
@@ -15,14 +16,14 @@ export function readPatternCard(value: unknown): PatternCard | null {
   const formula = clean(raw.formula);
   const usage_tag = clean(raw.usage_tag);
   const grammar_tip = clean(raw.grammar_tip);
-  const quick_prompt = clean(raw.quick_prompt);
-  if (!formula || !usage_tag || !grammar_tip || !quick_prompt ||
-      !Array.isArray(raw.examples) || raw.examples.length !== 2) return null;
+  if (!formula || !usage_tag || !grammar_tip ||
+      !Array.isArray(raw.examples) || raw.examples.length !== spokenExampleCount) return null;
 
   const examples = raw.examples.map(item => ({
-    en: clean(item?.en), zh: clean(item?.zh), highlight: clean(item?.highlight)
+    en: clean(item?.en), zh: clean(item?.zh), highlight: clean(item?.highlight), note: clean(item?.note)
   }));
-  if (examples.some(({ en, zh, highlight }) => !zh || !highlight || !en.includes(highlight)) ||
-      examples[0].en === examples[1].en) return null;
-  return { formula, usage_tag, grammar_tip, examples, quick_prompt };
+  if (examples.some(({ en, highlight, note }) => !note || !highlight || !en.includes(highlight)) ||
+      !distinctExampleTexts(examples.map(item => item.en)) ||
+      !distinctExampleTexts(examples.map(item => item.zh))) return null;
+  return { formula, usage_tag, grammar_tip, examples };
 }

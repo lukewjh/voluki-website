@@ -1,5 +1,6 @@
+import { distinctExampleTexts, spokenExampleCount } from "./rioExamples";
+
 type Usage = { expression: string; note: string };
-export const chunkExampleCount = 3;
 export type ChunkSentence = { example: string; translation: string };
 export type ChunkCard = {
   chunk: string;
@@ -33,31 +34,23 @@ export function readChunkSentence(value: unknown): ChunkSentence | null {
   return { example: sentence, translation: translation.trim() };
 }
 
-const comparisonKey = (text: string) => text.normalize("NFKC").toLowerCase()
-  .replace(/[\p{P}\p{S}\s\d]/gu, "");
-
 export function readChunkCard(value: unknown): ChunkCard | null {
   if (!value || typeof value !== "object") return null;
   const raw = value as Partial<ChunkCard>;
   if (typeof raw.chunk !== "string" || !raw.chunk.trim() ||
-      !Array.isArray(raw.examples) || raw.examples.length !== chunkExampleCount) return null;
+      !Array.isArray(raw.examples) || raw.examples.length !== spokenExampleCount) return null;
 
-  const forms = readUsages(raw.forms, 1, chunkExampleCount);
+  const forms = readUsages(raw.forms, 1, spokenExampleCount);
   const alternatives = readUsages(raw.alternatives, 2, 3);
   if (!forms || !alternatives) return null;
   const examples: ChunkCard["examples"] = [];
-  const english = new Set<string>();
-  const chinese = new Set<string>();
   for (const item of raw.examples) {
     const sentence = readChunkSentence(item);
     if (!sentence || !Number.isInteger(item.formIndex) || !forms[item.formIndex]) return null;
-    const en = comparisonKey(sentence.example);
-    const zh = comparisonKey(sentence.translation);
-    if (!en || !zh || english.has(en) || chinese.has(zh)) return null;
-    english.add(en);
-    chinese.add(zh);
     examples.push({ ...sentence, formIndex: item.formIndex });
   }
-  if (new Set(examples.map(item => item.formIndex)).size !== forms.length) return null;
+  if (new Set(examples.map(item => item.formIndex)).size !== forms.length ||
+      !distinctExampleTexts(examples.map(item => item.example)) ||
+      !distinctExampleTexts(examples.map(item => item.translation))) return null;
   return { chunk: raw.chunk.trim(), forms, alternatives, examples };
 }

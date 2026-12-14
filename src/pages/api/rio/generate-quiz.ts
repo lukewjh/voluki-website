@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { resolveAiConfig } from "../../../lib/aiConfig";
-import { chunkExampleCount, readChunkCard, readChunkSentence } from "../../../lib/rioChunk";
+import { readChunkCard, readChunkSentence } from "../../../lib/rioChunk";
+import { spokenExampleCount } from "../../../lib/rioExamples";
 import { readPatternCard } from "../../../lib/rioPattern";
 import { readVocabularyRound, vocabularyExampleCounts, vocabularyMeaningRule } from "../../../lib/rioVocabulary";
 import { rioLists, usesPhraseMatch } from "../../../lib/rioMaterials";
@@ -316,12 +317,14 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   if (isPatternCard) {
     systemPrompt = `Create one practice card for the learner's English sentence pattern. Return only this JSON shape, with plain text values:
-{"formula":"...","usage_tag":"...","grammar_tip":"...","examples":[{"en":"...","zh":"...","highlight":"..."},{"en":"...","zh":"...","highlight":"..."}],"quick_prompt":"..."}
+{"formula":"...","usage_tag":"...","grammar_tip":"...","examples":[{"en":"...","zh":"...","highlight":"...","note":"..."}]}
 formula: Keep the fixed English words and put variable slots in square brackets. Show the word order.
 usage_tag: Briefly say in Simplified Chinese what this pattern lets the speaker express.
 grammar_tip: Give one specific actionable grammar tip in Simplified Chinese.
-examples: Two short, natural spoken sentences in different everyday situations, both using this pattern. Translate each naturally into Simplified Chinese. For highlight, copy the fixed expression exactly as it appears in that sentence, including its actual tense and case. For a split construction copy its most characteristic contiguous part. No markdown.
-quick_prompt: Ask one short question in Simplified Chinese that invites the learner to use the pattern in a sentence about their own experience.`;
+examples: Exactly ${spokenExampleCount} short, natural spoken sentences using the full pattern. Use different everyday situations and communicative purposes. Each must express a distinct idea, not a paraphrase or a change of names or numbers.
+en: The English sentence. zh: Its natural Simplified Chinese translation.
+highlight: Copy the fixed expression exactly as it appears in en, including tense and case. For a split construction copy its most characteristic contiguous part. No markdown.
+note: In one short Simplified Chinese explanation, quote the actual English words that fill the slots of the formula in this specific example and explain their roles. Do not repeat the general grammar tip or the translation.`;
   } else if (isChunkDictation) {
     systemPrompt = `Write one short, natural spoken English sentence using the given chunk and translate it into Simplified Chinese.
 Return only a JSON object with plain text values: {"example":"...","translation":"..."}. No highlighting or markdown.`;
@@ -329,12 +332,12 @@ Return only a JSON object with plain text values: {"example":"...","translation"
     systemPrompt = `Make one English chunk flashcard for a Chinese learner. Return only a JSON object:
 {"chunk":"...","forms":[{"expression":"...","note":"..."}],"examples":[{"formIndex":0,"example":"...","translation":"..."}],"alternatives":[{"expression":"...","note":"..."}]}
 chunk: Keep the entry as the heading, fixing clear errors only.
-forms: Identify 1–${chunkExampleCount} distinct common standard constructions of the target, including transitive and intransitive uses when both are natural. Show required subjects, objects and complements with A/B, sth or sb where useful. Explain each construction's meaning, word order and roles briefly in Simplified Chinese. Never invent forms to fill a quota.
-examples: Exactly ${chunkExampleCount} short, natural spoken English sentences. Each must use the target chunk in the construction at forms[formIndex]. Use integer indices starting at 0. Cover every listed form at least once. If there are fewer forms than sentences, reuse a form in a new situation with a different communicative purpose.
+forms: Identify 1–${spokenExampleCount} distinct common standard constructions of the target, including transitive and intransitive uses when both are natural. Show required subjects, objects and complements with A/B, sth or sb where useful. Explain each construction's meaning, word order and roles briefly in Simplified Chinese. Never invent forms to fill a quota.
+examples: Exactly ${spokenExampleCount} short, natural spoken English sentences. Each must use the target chunk in the construction at forms[formIndex]. Use integer indices starting at 0. Cover every listed form at least once. If there are fewer forms than sentences, reuse a form in a new situation with a different communicative purpose.
 Each sentence must convey a different idea. Prefer distinct common senses when available. For a single sense, vary the situation, speaker's intent and message. Do not paraphrase the same event or merely change names, numbers, nouns or tense. Check the three Chinese meanings against each other and replace any redundant example before answering.
 example: Wrap the actual use of the target construction in **double asterisks**. translation: A natural Simplified Chinese translation of this sentence. Keep all other fields plain text.
 alternatives: Compare 2–3 common related expressions for the same situation. For each, give the English expression and one short Chinese note contrasting its register, nuance or grammar with the target. Show changed word order or sentence structure when needed; avoid implying literal interchangeability. Prefer everyday options and include a formal one when natural.
-Before returning JSON, verify that all ${chunkExampleCount} examples match their formIndex and that no form is unused.`;
+Before returning JSON, verify that all ${spokenExampleCount} examples match their formIndex and that no form is unused.`;
   } else if (isPhraseMatchQuiz) {
     systemPrompt = `You are an expert IELTS collocation trainer for Chinese learners.
 
