@@ -1,22 +1,32 @@
 import { aiRequestHeaders } from "./aiClient";
 import { AI_SETTINGS_HEADER } from "./aiSettings";
-import { formatRioDay, type RioDictationWord } from "./rioLibrary";
+import { formatRioDay, type RioDictationEntry, type RioDictationType } from "./rioLibrary";
+import type { RioMaterial } from "./rioMaterials";
 import type { initRioPronunciation } from "./rioPronunciation";
 import { readVocabularyMeanings } from "./rioVocabulary";
 
 const groupSize = 10;
 const correctFeedbackMs = 350;
 const arrivalMs = 150;
-const hiddenHint = "显示词性与释义";
-const normalize = (word: string) => word.normalize("NFKC").trim().toLowerCase().replace(/’/g, "'").replace(/\s+/g, " ");
+const normalize = (text: string, isSentence: boolean) => {
+  const normalized = text.normalize("NFKC").toLowerCase().replace(/’/g, "'");
+  return (isSentence ? normalized.replace(/(?!['-])\p{P}/gu, " ") : normalized).trim().replace(/\s+/g, " ");
+};
+
+type SpokenExample = { text: string; translation: string };
 
 export function initRioDictation(
-  getWords: () => RioDictationWord[],
+  type: RioDictationType,
+  getEntries: () => RioDictationEntry[],
   speech: ReturnType<typeof initRioPronunciation>,
-  shuffle: (words: string[]) => string[]
+  shuffle: (entries: RioDictationEntry[]) => RioDictationEntry[],
+  loadExample?: (material: RioMaterial) => Promise<SpokenExample>
 ) {
-  const trigger = document.querySelector<HTMLButtonElement>("[data-rio-dictation]")!;
-  const dialog = document.querySelector<HTMLDialogElement>("#rio-dictation")!;
+  const isSentence = type === "chunk";
+  const itemUnit = { vocabulary: "个词", chunk: "句", idiom: "条习语" }[type];
+  const hiddenHint = isSentence ? "显示中文翻译" : "显示词性与释义";
+  const trigger = document.querySelector<HTMLButtonElement>(`[data-rio-dictation="${type}"]`)!;
+  const dialog = document.querySelector<HTMLDialogElement>(`#rio-dictation-${type}`)!;
   const groupsPage = dialog.querySelector<HTMLElement>("[data-dictation-groups]")!;
   const groupList = dialog.querySelector<HTMLElement>("[data-dictation-group-list]")!;
   const dayTemplate = dialog.querySelector<HTMLTemplateElement>("[data-dictation-day-template]")!;
@@ -25,7 +35,7 @@ export function initRioDictation(
   const card = questionForm.querySelector<HTMLElement>("[data-dictation-card]")!;
   const slide = card.querySelector<HTMLElement>("[data-dictation-slide]")!;
   const progress = dialog.querySelector<HTMLElement>("[data-dictation-progress]")!;
-  const input = dialog.querySelector<HTMLInputElement>("[data-dictation-input]")!;
+  const input = dialog.querySelector<HTMLInputElement | HTMLTextAreaElement>("[data-dictation-input]")!;
   const feedback = dialog.querySelector<HTMLElement>("[data-dictation-feedback]")!;
   const audioStatus = dialog.querySelector<HTMLElement>("[data-dictation-audio-status]")!;
   const speaker = dialog.querySelector<HTMLButtonElement>("[data-dictation-replay]")!;
@@ -39,11 +49,11 @@ export function initRioDictation(
   const nextGroup = dialog.querySelector<HTMLButtonElement>("[data-dictation-next-group]")!;
 
   const completed = new Set<number>();
-  let pool: RioDictationWord[] = [];
-  let groups: string[][] = [];
+  let pool: RioDictationEntry[] = [];
+  let groups: RioDictationEntry[][] = [];
   let timeline: { day: string; groupIndexes: number[] }[] = [];
-  let run: { group: number; words: string[]; index: number; attempts: ("correct" | "missed" | undefined)[] } | undefined;
-  let question: { word: string } | undefined;
+  let run: { group: number; entries: RioDictationEntry[]; index: number; attempts: ("correct" | "missed" | undefined)[] } | undefined;
+  let question: { material: RioMaterial; answer: string; translation?: string; loading?: boolean } | undefined;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   let correctTimer: number | undefined;
   let arrival: { animation: Animation; timer: number } | undefined;
@@ -73,13 +83,33 @@ export function initRioDictation(
     return pending;
   }
 
-  function playQuestion() {
+  async function playQuestion() {
     const current = question;
-    if (!current || !dialog.open || correctTimer !== undefined) return;
+    if (!current || !dialog.open || correctTimer !== undefined || current.loading) return;
     clearArrival();
-    void speech.play(current.word, (message) => {
-      if (dialog.open && question === current) audioStatus.textContent = message;
-    }, () => dialog.open && question === current);
+    const isCurrent = () => dialog.open && question === current;
+    const setStatus = (message: string) => { if (isCurrent()) audioStatus.textContent = message; };
+    if (loadExample && !current.answer) {
+      current.loading = true;
+      speech.stop();
+      setStatus("正在生成口语例句…");
+      // Unlock media playback during the click, while the example is still being generated.
+      void speech.prepare().catch(() => {});
+      try {
+        const example = await loadExample(current.material);
+        if (!isCurrent()) return;
+        current.answer = example.text;
+        current.translation = example.translation;
+        hint.disabled = false;
+        submit.disabled = !input.value.trim();
+      } catch (error) {
+        setStatus(error instanceof Error ? error.message : "口语例句生成失败，请点喇叭重试。");
+        return;
+      } finally {
+        current.loading = false;
+      }
+    }
+    if (current.answer) void speech.play(current.answer, setStatus, isCurrent);
   }
 
   function clearArrival() {
@@ -99,16 +129,16 @@ export function initRioDictation(
   function showQuestion(animate = false) {
     if (!run) return;
     clearTransition();
-    const word = run.words[run.index];
-    const upcoming = run.words[run.index + 1];
-    question = { word };
-    progress.textContent = `第 ${run.group + 1} 组 · ${run.index + 1} / ${run.words.length}`;
+    const { material } = run.entries[run.index];
+    question = { material, answer: isSentence ? "" : material.text };
+    progress.textContent = `第 ${run.group + 1} 组 · ${run.index + 1} / ${run.entries.length}`;
     groupsPage.hidden = resultPage.hidden = true;
     questionForm.hidden = false;
     input.value = "";
     input.removeAttribute("aria-invalid");
     feedback.textContent = "";
     hint.setAttribute("aria-expanded", "false");
+    hint.disabled = isSentence;
     meaning.textContent = hiddenHint;
     submit.disabled = true;
     audioStatus.textContent = "";
@@ -120,28 +150,31 @@ export function initRioDictation(
       const timer = window.setTimeout(playQuestion, arrivalMs);
       arrival = { animation, timer };
     } else {
-      playQuestion();
+      void playQuestion();
     }
-    void getMeaning(word).catch(() => {});
-    if (upcoming) {
-      void speech.preload(upcoming).catch(() => {});
-      void getMeaning(upcoming).catch(() => {});
+    if (!isSentence) {
+      void getMeaning(material.text).catch(() => {});
+      const upcoming = run.entries[run.index + 1]?.material.text;
+      if (upcoming) {
+        void speech.preload(upcoming).catch(() => {});
+        void getMeaning(upcoming).catch(() => {});
+      }
     }
     input.focus({ preventScroll: animate });
   }
 
-  function startGroup(group: number, words = groups[group]) {
-    if (!words?.length) return;
-    run = { group, words: shuffle(words), index: 0, attempts: [] };
+  function startGroup(group: number, entries = groups[group]) {
+    if (!entries?.length) return;
+    run = { group, entries: shuffle(entries), index: 0, attempts: [] };
     showQuestion();
   }
 
-  function regroup(words: RioDictationWord[]) {
-    const byDay = new Map<string, string[]>();
-    for (const { text, day } of words) {
-      const entries = byDay.get(day);
-      if (entries) entries.push(text);
-      else byDay.set(day, [text]);
+  function regroup(entries: RioDictationEntry[]) {
+    const byDay = new Map<string, RioDictationEntry[]>();
+    for (const entry of entries) {
+      const dayEntries = byDay.get(entry.day);
+      if (dayEntries) dayEntries.push(entry);
+      else byDay.set(entry.day, [entry]);
     }
     groups = [];
     timeline = Array.from(byDay.entries()).sort(([a], [b]) => b.localeCompare(a)).map(([day, entries]) => {
@@ -159,7 +192,7 @@ export function initRioDictation(
     speech.stop();
     question = undefined;
     run = undefined;
-    progress.textContent = `${pool.length} 个词 · ${groups.length} 组`;
+    progress.textContent = `${pool.length} ${itemUnit} · ${groups.length} 组`;
     questionForm.hidden = resultPage.hidden = true;
     groupsPage.hidden = false;
     const rows = document.createDocumentFragment();
@@ -171,7 +204,7 @@ export function initRioDictation(
       for (const index of groupIndexes) {
         const button = groupTemplate.content.firstElementChild!.cloneNode(true) as HTMLButtonElement;
         button.firstElementChild!.textContent = `第 ${index + 1} 组`;
-        button.lastElementChild!.textContent = `${groups[index].length} 个词${completed.has(index) ? " · 已完成" : ""}`;
+        button.lastElementChild!.textContent = `${groups[index].length} ${itemUnit}${completed.has(index) ? " · 已完成" : ""}`;
         button.addEventListener("click", () => startGroup(index));
         cards.append(button);
       }
@@ -193,8 +226,8 @@ export function initRioDictation(
     questionForm.hidden = true;
     resultPage.hidden = false;
     const correct = run.attempts.filter(attempt => attempt === "correct").length;
-    score.textContent = `首次拼对 ${correct} / ${run.words.length}`;
-    retry.hidden = correct === run.words.length;
+    score.textContent = `${isSentence ? "首次写对" : "首次拼对"} ${correct} / ${run.entries.length}`;
+    retry.hidden = correct === run.entries.length;
     nextGroup.hidden = run.group + 1 >= groups.length;
     summary.focus();
   }
@@ -203,7 +236,7 @@ export function initRioDictation(
     if (!run || !question || run.index + step < 0) return;
     if (step === 1) run.attempts[run.index] ??= "missed";
     run.index += step;
-    if (run.index < run.words.length) showQuestion(animate);
+    if (run.index < run.entries.length) showQuestion(animate);
     else finishGroup();
   }
 
@@ -214,9 +247,9 @@ export function initRioDictation(
     speech.stop();
     audioStatus.textContent = "";
     card.dataset.correct = "";
-    input.value = current.word;
+    input.value = current.answer;
     input.removeAttribute("aria-invalid");
-    feedback.textContent = "拼写正确";
+    feedback.textContent = isSentence ? "听写正确" : "拼写正确";
     input.focus({ preventScroll: true });
     submit.disabled = true;
     correctTimer = window.setTimeout(() => {
@@ -229,20 +262,20 @@ export function initRioDictation(
     run.attempts[run.index] ??= "missed";
     const answer = document.createElement("b");
     answer.lang = "en";
-    answer.textContent = question.word;
-    feedback.replaceChildren("正确拼写 · ", answer);
+    answer.textContent = question.answer;
+    feedback.replaceChildren(isSentence ? "正确句子 · " : "正确拼写 · ", answer);
     input.setAttribute("aria-invalid", "true");
     input.focus();
     input.select();
   }
 
   trigger.addEventListener("click", () => {
-    const words = getWords();
-    if (!words.length) return;
-    if (words.length !== pool.length || words.some(({ text, day }, index) => text !== pool[index].text || day !== pool[index].day)) {
+    const entries = getEntries();
+    if (!entries.length) return;
+    if (entries.length !== pool.length || entries.some(({ material, day }, index) => material.text !== pool[index].material.text || day !== pool[index].day)) {
       completed.clear();
-      pool = words;
-      regroup(words);
+      pool = entries;
+      regroup(entries);
     }
     showGroups();
   });
@@ -257,8 +290,8 @@ export function initRioDictation(
   speaker.addEventListener("click", playQuestion);
   retry.addEventListener("click", () => {
     if (!run) return;
-    const { group, words, attempts } = run;
-    startGroup(group, words.filter((_, index) => attempts[index] !== "correct"));
+    const { group, entries, attempts } = run;
+    startGroup(group, entries.filter((_, index) => attempts[index] !== "correct"));
   });
   nextGroup.addEventListener("click", () => { if (run) startGroup(run.group + 1); });
 
@@ -271,10 +304,14 @@ export function initRioDictation(
       meaning.textContent = hiddenHint;
       return;
     }
+    if (isSentence) {
+      meaning.textContent = current.translation ?? "";
+      return;
+    }
     meaning.textContent = "正在获取释义…";
     let text: string;
     try {
-      text = (await getMeaning(current.word)).join("\n");
+      text = (await getMeaning(current.answer)).join("\n");
     } catch (error) {
       text = error instanceof Error ? error.message : "暂时无法获取释义，请重试。";
     }
@@ -288,10 +325,10 @@ export function initRioDictation(
   });
   input.addEventListener("input", () => {
     if (correctTimer !== undefined && question) {
-      input.value = question.word;
+      input.value = question.answer;
       return;
     }
-    submit.disabled = !input.value.trim();
+    submit.disabled = !question?.answer || !input.value.trim();
     input.removeAttribute("aria-invalid");
     feedback.textContent = "";
   });
@@ -300,8 +337,8 @@ export function initRioDictation(
   });
   questionForm.addEventListener("submit", (event) => {
     event.preventDefault();
-    if (!question || correctTimer !== undefined || !input.value.trim()) return;
-    if (normalize(input.value) === normalize(question.word)) showCorrect();
+    if (!question?.answer || correctTimer !== undefined || !input.value.trim()) return;
+    if (normalize(input.value, isSentence) === normalize(question.answer, isSentence)) showCorrect();
     else showAnswer();
   });
 
@@ -321,11 +358,15 @@ export function initRioDictation(
     if (!question) return;
     if (key === "Tab" && event.target === input) {
       event.preventDefault();
-      if (!event.repeat) playQuestion();
+      if (!event.repeat) void playQuestion();
+    } else if (isSentence && key === "Enter" && event.target === input) {
+      event.preventDefault();
+      if (!event.repeat && !submit.disabled) questionForm.requestSubmit();
     } else if (code === "Backquote" || key === "`" || key === "·") {
       event.preventDefault();
       if (!event.repeat) hint.click();
     } else if (key === "ArrowLeft" || key === "ArrowRight") {
+      if (isSentence && event.target === input && input.value) return;
       event.preventDefault();
       if (!event.repeat) turn(key === "ArrowLeft" ? -1 : 1);
     }

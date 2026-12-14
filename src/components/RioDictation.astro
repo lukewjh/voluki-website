@@ -1,7 +1,20 @@
-<dialog id="rio-dictation" class="dictation" aria-labelledby="rio-dictation-title">
+---
+import type { RioDictationType } from "../lib/rioLibrary";
+
+interface Props { type: RioDictationType }
+
+const { type } = Astro.props;
+const id = `rio-dictation-${type}`;
+const isSentence = type === "chunk";
+const title = { vocabulary: "单词听写", chunk: "句子听写", idiom: "习语听写" }[type];
+const retryLabel = { vocabulary: "重练错词", chunk: "重练错句", idiom: "重练错题" }[type];
+const hintLabel = isSentence ? "中文翻译" : "词性与释义";
+---
+
+<dialog id={id} class="dictation" aria-labelledby={`${id}-title`}>
   <header class="dictation-head">
     <div>
-      <h2 id="rio-dictation-title">单词听写</h2>
+      <h2 id={`${id}-title`}>{title}</h2>
       <p data-dictation-progress></p>
     </div>
     <form method="dialog">
@@ -27,8 +40,13 @@
   <form data-dictation-question hidden>
     <div class="dictation-card" data-dictation-card>
       <div class="dictation-answer">
-        <input class="dictation-input" data-dictation-input type="text" lang="en" aria-label="输入听到的英文"
-          aria-keyshortcuts="ArrowLeft ArrowRight" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="500" />
+        {isSentence ? (
+          <textarea class="dictation-input dictation-sentence-input" data-dictation-input lang="en" aria-label="输入听到的英文句子"
+            rows="2" enterkeyhint="done" aria-keyshortcuts="Enter" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="500"></textarea>
+        ) : (
+          <input class="dictation-input" data-dictation-input type="text" lang="en" aria-label="输入听到的英文"
+            aria-keyshortcuts="ArrowLeft ArrowRight" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="500" />
+        )}
         <svg class="dictation-correct-mark" aria-hidden="true" viewBox="0 0 24 24" fill="none"
           stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
           <path d="m5 12 5 5L19 7" pathLength="1" />
@@ -43,9 +61,9 @@
           </svg>
         </button>
         <p class="dictation-audio-status" data-dictation-audio-status role="status"></p>
-        <button class="dictation-hint" type="button" data-dictation-hint aria-expanded="false" aria-controls="rio-dictation-meaning"
-          aria-keyshortcuts="` ·" title="显示或隐藏词性与释义（Tab 上方的键）">
-          <span id="rio-dictation-meaning" data-dictation-meaning aria-live="polite"></span>
+        <button class="dictation-hint" type="button" data-dictation-hint aria-expanded="false" aria-controls={`${id}-meaning`}
+          aria-keyshortcuts="` ·" title={`显示或隐藏${hintLabel}（Tab 上方的键）`}>
+          <span id={`${id}-meaning`} data-dictation-meaning aria-live="polite"></span>
         </button>
       </div>
     </div>
@@ -63,7 +81,7 @@
     </div>
     <div class="dictation-actions">
       <button type="button" data-dictation-back>分组列表</button>
-      <button type="button" data-dictation-retry aria-keyshortcuts="Tab" title="重练错词（Tab）">重练错词</button>
+      <button type="button" data-dictation-retry aria-keyshortcuts="Tab" title={`${retryLabel}（Tab）`}>{retryLabel}</button>
       <button class="dictation-primary" type="button" data-dictation-next-group aria-keyshortcuts="Enter" title="下一组（回车）">下一组</button>
     </div>
   </section>
@@ -166,6 +184,12 @@
     text-align: center;
   }
   .dictation-input:focus { box-shadow: 0 1px 0 var(--text); border-color: var(--text); }
+  .dictation-sentence-input {
+    display: block;
+    font-size: clamp(17px, 4vw, 22px);
+    line-height: 1.5;
+    resize: vertical;
+  }
   .dictation-correct-mark {
     position: absolute;
     inset-block: 0;

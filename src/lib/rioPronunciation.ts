@@ -75,14 +75,23 @@ export function initRioPronunciation(grid: Element, getAudioContext: () => Audio
     if (context) await getAudio(context, text);
   }
 
+  function getPlaybackContext() {
+    useSpeechPlaybackSession();
+    const context = getAudioContext();
+    if (!context) throw new Error("当前浏览器无法播放词条发音。");
+    return context;
+  }
+
+  async function prepare() {
+    await resumeForSpeech(getPlaybackContext());
+  }
+
   async function play(text: string, onStatus: (message: string) => void, isCurrent: () => boolean) {
     stop();
     const request = latest;
     onStatus("正在获取发音…");
     try {
-      useSpeechPlaybackSession();
-      const context = getAudioContext();
-      if (!context) throw new Error("当前浏览器无法播放词条发音。");
+      const context = getPlaybackContext();
       const audio = getAudio(context, text);
       // Resume during the click, before waiting for the network response.
       const [buffer] = await Promise.all([audio, resumeForSpeech(context)]);
@@ -121,5 +130,5 @@ export function initRioPronunciation(grid: Element, getAudioContext: () => Audio
     const button = event.target.closest<HTMLButtonElement>("[data-rio-pronounce]");
     if (button) void pronounce(button);
   });
-  return { pronounce, preload, play, stop };
+  return { pronounce, preload, prepare, play, stop };
 }

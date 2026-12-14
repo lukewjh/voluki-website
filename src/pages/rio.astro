@@ -80,8 +80,8 @@ import { rioLists } from "../lib/rioMaterials";
             <div class="rio-table-head-actions">
               <span data-rio-count aria-live="polite">0 条</span>
               <button type="button" data-rio-focus aria-controls={`rio-deck-${list.type}`}>专注</button>
-              {list.type === "vocabulary" && (
-                <button type="button" data-rio-dictation aria-haspopup="dialog" aria-controls="rio-dictation" disabled>听写</button>
+              {(list.type === "vocabulary" || list.type === "chunk" || list.type === "idiom") && (
+                <button type="button" data-rio-dictation={list.type} aria-haspopup="dialog" aria-controls={`rio-dictation-${list.type}`} disabled>听写</button>
               )}
             </div>
           </div>
@@ -120,7 +120,9 @@ import { rioLists } from "../lib/rioMaterials";
       </template>
     </div>
 
-    <RioDictation />
+    <RioDictation type="vocabulary" />
+    <RioDictation type="chunk" />
+    <RioDictation type="idiom" />
 
     <div class="rio-modal" hidden data-rio-modal>
       <div class="rio-modal-backdrop" data-rio-modal-close></div>
@@ -3115,6 +3117,29 @@ import { rioLists } from "../lib/rioMaterials";
       return data;
     };
 
+    const chunkDictationCards = new Map<string, Promise<ChunkCard>>();
+    const loadChunkDictationExample = async (material: RioMaterial) => {
+      const key = material.text;
+      let pending = chunkDictationCards.get(key);
+      if (!pending) {
+        pending = requestQuiz(material, 0).then((data) => {
+          const card = readChunkCard(data);
+          if (!card) throw new Error("词组卡内容不完整，请重新生成。");
+          return card;
+        });
+        chunkDictationCards.set(key, pending);
+      }
+      try {
+        const { example, translation } = await pending;
+        const text = example.replace(/\*\*([^*]+)\*\*/g, "$1").replace(/\s+/g, " ").trim();
+        if (!text || text.length > 500) throw new Error("口语例句为空或过长，请点喇叭重新生成。");
+        return { text, translation };
+      } catch (error) {
+        if (chunkDictationCards.get(key) === pending) chunkDictationCards.delete(key);
+        throw error;
+      }
+    };
+
     const requestQuizBatch = async (material, batchIndex) => {
       const data = await requestQuiz(material, batchIndex, quizSession?.signal);
       const cards = Array.isArray(data.cards) ? data.cards : [];
@@ -3215,6 +3240,7 @@ import { rioLists } from "../lib/rioMaterials";
           if (isChunk) {
             const card = readChunkCard(data);
             if (!card) throw new Error("词组卡内容不完整，请重新生成。");
+            chunkDictationCards.set(material.text, Promise.resolve(card));
             renderChunkCard(quizStage, card, material);
             return;
           }
@@ -3627,8 +3653,10 @@ import { rioLists } from "../lib/rioMaterials";
     pageButtons.complete?.addEventListener("click", launchCompletionCelebration);
     window.addEventListener("resize", scheduleMatchingCardHeightSync);
     const speech = initRioPronunciation(libraryGrid!, getRioAudioContext);
-    const { getQuizMaterials, getDictationWords } = initRioLibrary(speech.pronounce);
-    initRioDictation(getDictationWords, speech, shuffleItems);
+    const { getQuizMaterials, getDictationEntries } = initRioLibrary(speech.pronounce);
+    initRioDictation("vocabulary", () => getDictationEntries("vocabulary"), speech, shuffleItems);
+    initRioDictation("chunk", () => getDictationEntries("chunk"), speech, shuffleItems, loadChunkDictationExample);
+    initRioDictation("idiom", () => getDictationEntries("idiom"), speech, shuffleItems);
 
     document.addEventListener("keydown", (event) => {
       if (event.key !== "Escape") return;

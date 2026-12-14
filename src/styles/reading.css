@@ -40,6 +40,11 @@
   font-weight: 400;
 }
 
+.reading :is(input:not([type="radio"], [type="checkbox"]), textarea):where(:focus-visible) {
+  outline: none;
+  border-color: var(--muted);
+}
+
 .reading textarea { resize: vertical; font-size: 1rem; }
 .reading textarea[data-reading-text] { min-height: 122px; }
 .reading button {

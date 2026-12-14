@@ -6,7 +6,8 @@ type Mapping = Record<string, RioType>;
 type BookWord = { word: string; addedAt: number | null };
 type BookWords = { entries: BookWord[]; page: number; complete: boolean; atLimit: boolean };
 type Entry = { material: RioMaterial; searchText: string; addedDays: Set<string> };
-export type RioDictationWord = { text: string; day: string };
+export type RioDictationType = "vocabulary" | "chunk" | "idiom";
+export type RioDictationEntry = { material: RioMaterial; day: string };
 type SearchGroup = {
   section: HTMLElement;
   countLabel: HTMLElement;
@@ -552,11 +553,11 @@ export function initRioLibrary(pronounce: (button: HTMLButtonElement) => Promise
         !type || group.section.dataset.rioList === type ? group.matches.map(({ material }) => material) : []
       );
     },
-    getDictationWords(): RioDictationWord[] {
-      const vocabulary = searchGroups.find(group => group.section.dataset.rioList === "vocabulary");
-      return vocabulary?.matches.map(({ material, addedDays }) => ({
-        text: material.text,
-        // Match the selected day, or use the latest addition for words found in multiple books.
+    getDictationEntries(type: RioDictationType): RioDictationEntry[] {
+      const group = searchGroups.find(group => group.section.dataset.rioList === type);
+      return group?.matches.map(({ material, addedDays }) => ({
+        material,
+        // Match the selected day, or use the latest addition for entries found in multiple books.
         day: searchDay || Array.from(addedDays).sort().at(-1) || ""
       })) ?? [];
     }
