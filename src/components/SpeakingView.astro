@@ -1,5 +1,7 @@
 ---
 import "../styles/speaking-question.css";
+import "../styles/recitation.css";
+import Recitation from "./Recitation.astro";
 
 interface Props {
   topic?: string;
@@ -18,6 +20,7 @@ const { topic } = Astro.props;
   </div>
 
   <div data-speaking-cards><slot /></div>
+  <Recitation />
 
   <section class="map-panel" data-map-panel aria-label="IELTS-Speaking 导图" hidden>
     <div class="map-toolbar" role="group" aria-label="导图视图控制">
@@ -45,6 +48,9 @@ const { topic } = Astro.props;
   <dialog class="map-reader" data-map-reader aria-labelledby="speaking-reader-title">
     <div class="reader-bar">
       <strong id="speaking-reader-title">题卡</strong>
+      <button type="button" data-reader-prev aria-label="上一题">‹</button>
+      <span data-reader-count></span>
+      <button type="button" data-reader-next aria-label="下一题">›</button>
       <button type="button" data-reader-switch>切到卡片</button>
       <button class="reader-close" type="button" data-reader-close aria-label="关闭题卡" autofocus>×</button>
     </div>
@@ -294,6 +300,12 @@ const { topic } = Astro.props;
 
   .reader-bar strong {
     margin-inline-end: auto;
+  }
+  .reader-bar [data-reader-count] { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .reader-bar :is([data-reader-prev], [data-reader-next]) { font-size: 21px; min-width: 36px; padding: 0; border: 0; }
+  @media (max-width: 420px) {
+    .reader-bar { gap: 3px; padding-inline: 8px; }
+    .reader-bar [data-reader-switch] { padding-inline: 6px; }
   }
 
   .reader-content {

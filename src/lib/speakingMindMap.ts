@@ -1,3 +1,5 @@
+import { readScores } from "./recitationHistory";
+
 export interface SpeakingMapNode {
   id: string;
   label: string;
@@ -108,6 +110,26 @@ export class SpeakingMindMap {
     return this.nodes.get(id);
   }
 
+  questionGroup(id: string) {
+    const parent = this.nodes.get(this.parents.get(id) ?? "");
+    return parent?.children?.filter(node => node.href) ?? [];
+  }
+
+  updateScore(id: string) {
+    const button = this.buttons.get(id);
+    const score = readScores(id)[0];
+    if (!button || !score) return;
+    let badge = button.querySelector<HTMLElement>(".rec-map-score");
+    if (!badge) {
+      badge = document.createElement("span");
+      badge.className = "rec-map-score";
+      button.append(badge);
+    }
+    badge.dataset.level = score.latest >= 90 ? "high" : score.latest >= 70 ? "mid" : "low";
+    badge.textContent = score.latest + "%";
+    badge.title = `上次${score.kind}还原度`;
+  }
+
   focusSelected() {
     if (!this.selected) return;
     this.restoringFocus = true;
@@ -194,6 +216,7 @@ export class SpeakingMindMap {
       }
       if (node.id === this.selected) button.setAttribute("aria-current", "true");
       this.buttons.set(node.id, button);
+      if (node.href) this.updateScore(node.id);
       fragment.append(button);
 
       if (expanded) {

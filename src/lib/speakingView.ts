@@ -1,4 +1,5 @@
 import { SpeakingMindMap, type SpeakingMapNode } from "./speakingMindMap";
+import { enableRecitation, mountRecitation } from "./speakingRecitation";
 
 type Mode = "cards" | "map";
 
@@ -43,6 +44,9 @@ export function mountSpeakingView(root: HTMLElement) {
   const reader = root.querySelector<HTMLDialogElement>("[data-map-reader]")!;
   const readerContent = reader.querySelector<HTMLElement>("[data-reader-content]")!;
   const readerSwitch = reader.querySelector<HTMLButtonElement>("[data-reader-switch]")!;
+  const previous = reader.querySelector<HTMLButtonElement>("[data-reader-prev]")!;
+  const next = reader.querySelector<HTMLButtonElement>("[data-reader-next]")!;
+  const count = reader.querySelector<HTMLElement>("[data-reader-count]")!;
   const localCards = new Map([...cards.querySelectorAll<HTMLElement>("[data-speaking-question]")]
     .map((card) => [card.id, card]));
   const path = window.location.pathname.replace(/\/?$/, "/");
@@ -70,12 +74,14 @@ export function mountSpeakingView(root: HTMLElement) {
     delete button.dataset.playing;
   }
 
+  const endRecitation = mountRecitation(root, stopAudio, id => map?.updateScore(id));
   root.addEventListener("click", (event) => {
     const target = event.target;
     if (!(target instanceof Element)) return;
     const button = target.closest<HTMLButtonElement>("[data-question-audio]");
     const source = button?.dataset.questionAudio;
     if (!button || !source) return;
+    root.querySelector<HTMLAudioElement>(".rec-panel audio")?.pause();
     const sameButton = playback?.button === button;
     stopAudio();
     if (sameButton) return;
@@ -127,6 +133,7 @@ export function mountSpeakingView(root: HTMLElement) {
   }
 
   function applyMode(next: Mode) {
+    endRecitation();
     stopAudio();
     mode = next;
     loadVersion += 1;
@@ -187,7 +194,15 @@ export function mountSpeakingView(root: HTMLElement) {
 
   async function openQuestion(node: SpeakingMapNode) {
     if (!node.href || mode !== "map") return;
+    endRecitation();
     stopAudio();
+    const group = map?.questionGroup(node.id) ?? [];
+    const index = group.indexOf(node);
+    previous.disabled = index <= 0;
+    next.disabled = index < 0 || index === group.length - 1;
+    count.textContent = index < 0 ? "" : `${index + 1} / ${group.length}`;
+    previous.onclick = () => void openQuestion(group[index - 1]);
+    next.onclick = () => void openQuestion(group[index + 1]);
     const local = node.href === path && localCards.get(node.id);
     const open = local ? local.querySelector("details")!.open : selection?.id === node.id && selection.open;
     remember({ id: node.id, href: node.href, open: Boolean(open) });
@@ -213,6 +228,7 @@ export function mountSpeakingView(root: HTMLElement) {
       if (!source?.matches("[data-speaking-question]")) throw new Error("Question card is missing");
       const card = source.cloneNode(true) as HTMLElement;
       card.removeAttribute("id");
+      enableRecitation(card);
       card.querySelector("details")!.open = Boolean(open);
       readerContent.replaceChildren(...(notice ? [notice.cloneNode(true), card] : [card]));
       readerContent.scrollTop = 0;
@@ -275,6 +291,7 @@ export function mountSpeakingView(root: HTMLElement) {
   }, true);
   reader.addEventListener("close", () => {
     if (reader.open) return;
+    endRecitation();
     if (playback && reader.contains(playback.button)) stopAudio();
     cardRequest?.abort();
     readerContent.removeAttribute("aria-busy");

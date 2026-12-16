@@ -1,0 +1,59 @@
+<template data-rec-template>
+  <section class="rec-panel" aria-label="背诵练习">
+    <div class="rec-body">
+      <div class="rec-section rec-focus" data-screen="mic">
+        <div class="rec-meta" data-part-label></div>
+        <div class="rec-timer" data-time>00:00</div>
+        <canvas width="636" height="108" aria-hidden="true"></canvas>
+        <button type="button" class="rec-stop" data-rec="finish" disabled><i aria-hidden="true"></i>结束背诵</button>
+        <div class="rec-hints">
+          <span class="rec-meta" data-part-number></span>
+          <button type="button" data-rec="hint">给我提示</button>
+          <button type="button" data-rec="segment">下一段</button>
+        </div>
+        <div class="rec-hint" lang="en" aria-live="polite"></div>
+        <div class="rec-meta">仅在本机处理。首次转写需下载约 65 MB，录音最多 4 分钟。</div>
+      </div>
+      <div class="rec-section" data-screen="result" hidden>
+        <div class="rec-score">
+          <div><strong data-score></strong><div class="rec-meta">原文还原度</div></div>
+          <span class="missing" data-missing></span>
+          <span class="changed" data-changed></span>
+          <span class="extra" data-extra></span>
+          <span class="rec-meta" data-duration></span>
+        </div>
+        <div class="rec-rail" aria-hidden="true"></div>
+        <strong data-reference-label>参考答案</strong>
+        <div class="rec-copy" lang="en" data-reference></div>
+        <div class="rec-split">
+          <strong data-transcript-label></strong>
+          <button type="button" class="rec-quiet" data-rec="edit">编辑对比</button>
+        </div>
+        <div class="rec-copy" lang="en" data-spoken></div>
+        <div class="rec-meta" data-score-note></div>
+      </div>
+      <div class="rec-section" data-screen="write" hidden>
+        <div class="rec-split">
+          <strong data-editor-label></strong>
+          <button type="button" class="rec-quiet" data-rec="peek" aria-expanded="false">看一眼原文</button>
+        </div>
+        <div class="rec-copy" lang="en" data-peek hidden></div>
+        <textarea rows="6" maxlength="9000" lang="en" aria-label="输入你的英文" spellcheck="false" autocomplete="off" placeholder="Type your answer here…"></textarea>
+      </div>
+      <div class="rec-status" role="status"></div>
+      <audio controls hidden aria-label="回听本次录音"></audio>
+    </div>
+    <div class="rec-bar">
+      <button type="button" data-rec="exit" class="rec-quiet">返回题卡</button>
+      <div class="rec-actions">
+        <button type="button" data-rec="retry" hidden>重试转写</button>
+        <button type="button" data-rec="restart" hidden>重新录音</button>
+        <button type="button" data-rec="write" hidden>自己填写</button>
+        <button type="button" data-rec="weak" hidden></button>
+        <button type="button" data-rec="whole" hidden>练习全文</button>
+        <button type="button" data-rec="again" class="rec-primary" hidden></button>
+        <button type="button" data-rec="compare" class="rec-primary" hidden>对比原文</button>
+      </div>
+    </div>
+  </section>
+</template>

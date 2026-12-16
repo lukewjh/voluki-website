@@ -47,7 +47,7 @@ if (!topic) Astro.response.status = 404;
             {section.label && <h2>{section.label}</h2>}
             <div class="question-list">
               {section.questions.map((question) => (
-                <article class="question-card" id={question.id} data-speaking-question>
+                <article class="question-card" id={question.id} data-speaking-question={question.id}>
                   <div class="question-content" lang="en">
                     <div class="question-heading">
                       <PromptHeading class="question-prompt">{question.prompt}</PromptHeading>
@@ -84,15 +84,34 @@ if (!topic) Astro.response.status = 404;
                     </summary>
                     <div class="answer-content" lang="en">
                       {question.answers.upgraded && <p class="answer-label" lang="zh-CN">基础版</p>}
-                      {question.answers.basic.split("\n\n").map((paragraph) => <p>{paragraph}</p>)}
+                      {question.answers.basic.split("\n\n").map((paragraph) => <p data-answer="basic">{paragraph}</p>)}
                       {question.answers.upgraded && (
                         <>
                           <p class="answer-label" lang="zh-CN">升级版</p>
-                          {question.answers.upgraded.split("\n\n").map((paragraph) => <p>{paragraph}</p>)}
+                          {question.answers.upgraded.split("\n\n").map((paragraph) => <p data-answer="upgraded">{paragraph}</p>)}
                         </>
                       )}
                     </div>
                   </details>
+                  <div class="rec-entry rec-bar" hidden>
+                    {question.answers.upgraded && (
+                      <select aria-label="背诵版本" data-rec-version>
+                        <option value="basic">基础版</option>
+                        <option value="upgraded">升级版</option>
+                      </select>
+                    )}
+                    <span class="rec-meta" data-rec-history></span>
+                    <div class="rec-actions">
+                      <button type="button" data-rec="write">
+                        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m4 16-1 5 5-1L21 7l-5-5ZM13 5l5 5"/></svg>
+                        默写对比
+                      </button>
+                      <button type="button" data-rec="start" class="rec-primary">
+                        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6"/></svg>
+                        开始背诵
+                      </button>
+                    </div>
+                  </div>
                 </article>
               ))}
             </div>
