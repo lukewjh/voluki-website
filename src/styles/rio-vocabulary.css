@@ -3,7 +3,6 @@
   --sense-tint: color-mix(in srgb, #00aa8a 10%, var(--surface));
 }
 .sense-score { display: flex; align-items: baseline; gap: 12px; }
-.sense-score strong { font-size: 21px; letter-spacing: -.03em; }
 .sense-count { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
 .sense-combo { font-size: 14px; font-weight: 750; color: var(--sense-ink); }
 .sense-meter { display: flex; gap: 4px; margin: 10px 0; }

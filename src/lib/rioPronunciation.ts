@@ -1,5 +1,6 @@
 import { aiRequestHeaders } from "./aiClient";
 import { AI_SETTINGS_HEADER } from "./aiSettings";
+import { getRioShortcut } from "./rioKeyboard";
 
 function useSpeechPlaybackSession() {
   const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
@@ -107,10 +108,49 @@ export function initRioPronunciation(grid: Element, getAudioContext: () => Audio
       };
       source.start();
       playing = source;
+      return source;
     } catch (error) {
       if (request !== latest) return;
       onStatus(isCurrent() && error instanceof Error ? error.message : "");
     }
+  }
+
+  function bindQuiz(dialog: HTMLDialogElement, text: string, signal: AbortSignal) {
+    const template = document.querySelector<HTMLTemplateElement>("#rio-pronunciation-button")!;
+    const button = template.content.querySelector("button")!.cloneNode(true) as HTMLButtonElement;
+    const feedback = dialog.querySelector<HTMLElement>(".rio-quiz-speech-status")!;
+    button.setAttribute("aria-label", `朗读 ${text}`);
+    button.setAttribute("aria-keyshortcuts", "F");
+    button.title = "朗读单词 (F)";
+    dialog.querySelector("[data-rio-quiz-material-badge]")!.append(button);
+
+    button.addEventListener("click", async () => {
+      if (button.hasAttribute("aria-busy")) return;
+      feedback.textContent = "";
+      button.classList.remove("is-playing");
+      button.setAttribute("aria-busy", "true");
+      // The ring shows loading without moving the question. Only show text for errors.
+      let message = "";
+      const source = await play(text, value => { message = value; }, () => !signal.aborted);
+      if (signal.aborted) return;
+      button.removeAttribute("aria-busy");
+      feedback.textContent = message;
+      if (!source) return;
+      button.classList.add("is-playing");
+      source.addEventListener("ended", () => {
+        if (!playing || playing === source) button.classList.remove("is-playing");
+      }, { once: true });
+    }, { signal });
+    dialog.addEventListener("keydown", event => {
+      if (getRioShortcut(event) !== "pronounce") return;
+      event.preventDefault();
+      if (!event.repeat) button.click();
+    }, { signal });
+    signal.addEventListener("abort", () => {
+      stop();
+      button.remove();
+      feedback.textContent = "";
+    }, { once: true });
   }
 
   async function pronounce(button: HTMLButtonElement) {
@@ -130,5 +170,5 @@ export function initRioPronunciation(grid: Element, getAudioContext: () => Audio
     const button = event.target.closest<HTMLButtonElement>("[data-rio-pronounce]");
     if (button) void pronounce(button);
   });
-  return { pronounce, preload, prepare, play, stop };
+  return { pronounce, preload, prepare, play, stop, bindQuiz };
 }

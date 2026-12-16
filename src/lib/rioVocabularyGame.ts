@@ -18,7 +18,7 @@ export function startVocabularyGame(
   finish: (review: HTMLElement | null) => void
 ) {
   stage.innerHTML = `<section class="sense-game" aria-label="词义撞撞消">
-    <div class="sense-score"><strong>词义撞撞消</strong><span class="sense-combo"></span><span class="sense-count"></span></div>
+    <div class="sense-score"><span class="sense-combo"></span><span class="sense-count"></span></div>
     <div class="sense-meter" aria-hidden="true"></div>
     <p class="sense-status" role="status"></p>
     <div class="sense-board">

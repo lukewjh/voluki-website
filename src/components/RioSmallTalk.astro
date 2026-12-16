@@ -1,29 +1,92 @@
 <div id="rio-talk" hidden>
-  <div class="messages" role="log" aria-label="对话记录" aria-live="off" tabindex="0"></div>
-  <form>
-    <div class="tools">
-      <button type="button" data-hint>给我一点提示</button>
-      <span role="status"></span><button type="button" data-retry hidden>重试</button>
+  <div class="messages" role="log" aria-label="对话记录" aria-live="polite" aria-relevant="additions" tabindex="0"></div>
+  <div class="talk-controls">
+    <div class="feedback">
+      <span role="status"></span>
+      <button type="button" data-retry hidden>重试</button>
     </div>
-    <div class="composer">
-      <input aria-label="你的回复" placeholder="用英语回复…" maxlength="1000" autocomplete="off" enterkeyhint="send" />
-      <button type="submit">发送</button>
+    <div class="playback">
+      <button type="button" data-next aria-label="下一句" title="下一句">
+        <svg class="ring" viewBox="0 0 76 76" aria-hidden="true">
+          <circle cx="38" cy="38" r="36" pathLength="100"></circle>
+        </svg>
+        <svg class="symbol" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
+          <path class="arrow" d="M5 12h14m-7-7 7 7-7 7"></path>
+          <path class="refresh" d="M20 10a8 8 0 1 0-.8 6M20 4v6h-6"></path>
+        </svg>
+      </button>
+      <button type="button" data-type aria-label="切换到手动输入" title="切换到手动输入">
+        <svg class="symbol" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+          <rect x="2" y="5" width="20" height="14" rx="2"></rect>
+          <path d="M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15h8"></path>
+        </svg>
+      </button>
     </div>
-  </form>
+    <form hidden>
+      <div class="tools">
+        <button type="button" data-hint>给我一点提示</button>
+        <button type="button" data-resume aria-label="切换到逐句阅读" title="切换到逐句阅读">
+          <svg class="symbol" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle>
+            <path d="M8 12h8m-4-4 4 4-4 4"></path>
+          </svg>
+        </button>
+      </div>
+      <div class="composer">
+        <input aria-label="你的回复" placeholder="用英语回复…" maxlength="1000" autocomplete="off" enterkeyhint="send" />
+        <button type="submit">发送</button>
+      </div>
+    </form>
+  </div>
 </div>
 
 <style>
-  #rio-talk:not([hidden]) { display: grid; min-height: 0; grid-template-rows: minmax(0, 1fr) auto; }
-  form { padding: 12px 0 0; }
+  #rio-talk { --green: #10b981; min-width: 0; min-height: 0; }
+  #rio-talk:not([hidden]) { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+  .talk-controls { padding-top: 12px; border-top: 1px solid var(--line); }
+  .feedback { text-align: center; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+  .feedback button { margin-left: 8px; }
   button { padding: 7px 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: inherit; cursor: pointer; font: inherit; }
   button:disabled { opacity: .5; cursor: default; }
   .messages { overflow-y: auto; overscroll-behavior: contain; padding: 12px 1px; }
   .messages :global(p) { width: fit-content; max-width: 88%; margin: 0 0 12px; padding: 10px 13px; background: var(--surface-soft); border-radius: 10px; overflow-wrap: anywhere; white-space: pre-wrap; line-height: 1.5; }
-  .messages :global([data-role="user"]) { margin-left: auto; background: var(--accent); color: var(--surface); }
+  .messages :global([data-role="user"]) { margin-left: auto; background: #d1fae5; color: #064e3b; }
+  :global([data-theme="dark"]) .messages :global([data-role="user"]) { background: #064e3b; color: #d1fae5; }
   .messages :global([data-role="hint"]) { border-left: 3px solid var(--line); }
-  form { border-top: 1px solid var(--line); }
+  .playback:not([hidden]) { position: relative; display: grid; place-items: center; padding: 10px 0; }
+  .symbol { display: block; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  [data-next] {
+    position: relative; width: 64px; height: 64px; padding: 0; border: none; border-radius: 50%;
+    background: var(--green); color: white; display: grid; place-items: center; touch-action: manipulation;
+  }
+  [data-next]:focus-visible { outline: 2px solid var(--text); outline-offset: 8px; }
+  [data-next]:disabled { opacity: .7; cursor: wait; }
+  [data-next]:not(.finished) .refresh, [data-next].finished .arrow { display: none; }
+  .ring { position: absolute; inset: -6px; width: 76px; height: 76px; fill: none; stroke: var(--green); stroke-width: 2; transform: rotate(-90deg); }
+  .ring circle { stroke-dasharray: 100; stroke-dashoffset: var(--remaining, 100); stroke-linecap: round; }
+  [data-next]:disabled .ring circle { stroke-dashoffset: 74; }
+  [data-type], [data-resume] { padding: 10px; border: 0; background: transparent; color: var(--muted); }
+  [data-type] { position: absolute; right: 0; }
+  [data-resume] { margin-left: auto; color: #059669; }
+  [data-type]:hover, [data-resume]:hover { background: var(--surface-soft); color: var(--text); }
+  @media (prefers-reduced-motion: no-preference) {
+    .messages :global(p) { animation: arrive .25s ease-out; }
+    [data-next]:enabled { animation: breathe 3s ease-in-out infinite; }
+    [data-next]:disabled .ring { animation: rotate-ring 1s linear infinite; }
+    .ring circle { transition: stroke-dashoffset .25s ease; }
+    [data-next].pressed { animation: bounce .28s ease-out, breathe 3s .28s ease-in-out infinite; }
+    [data-next].pressed::after {
+      content: ""; position: absolute; inset: 0; border: 2px solid var(--green); border-radius: 50%;
+      pointer-events: none; animation: ripple .42s ease-out both;
+    }
+  }
+  @keyframes arrive { from { opacity: 0; transform: translateY(8px); } }
+  @keyframes breathe { 50% { box-shadow: 0 0 0 6px rgb(16 185 129 / 9%), 0 0 18px rgb(16 185 129 / 18%); } }
+  @keyframes rotate-ring { to { transform: rotate(270deg); } }
+  @keyframes bounce { 35% { transform: scale(.91); } 75% { transform: scale(1.04); } }
+  @keyframes ripple { to { transform: scale(1.42); opacity: 0; } }
   .tools, .composer { display: flex; gap: 8px; align-items: center; }
-  .tools { margin-bottom: 8px; font-size: 13px; flex-wrap: wrap; }
+  .tools { margin-bottom: 8px; font-size: 13px; }
   .tools button { flex-shrink: 0; }
   input { flex: 1; min-width: 0; height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: inherit; font: inherit; font-size: 16px; }
   [type="submit"] { height: 44px; background: var(--accent); color: var(--surface); }
